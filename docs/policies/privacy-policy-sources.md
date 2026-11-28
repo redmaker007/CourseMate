@@ -55,7 +55,7 @@
 | Contact Info → Name | 是（建议申报） | App Functionality | 显示名，很多人会填真名 |
 | User Content → Emails or Text Messages | 是 | App Functionality | 课程群和私聊消息 |
 | User Content → Other User Content | 是 | App Functionality | 好友申请附言、举报说明、好友备注 |
-| User Content → Customer Support | 待定 | App Functionality | 联系邮箱开通后，用户来信算客服数据 |
+| User Content → Customer Support | 是 | App Functionality | 用户发到 `coursemate89@gmail.com` 的来信 |
 | Identifiers → User ID | 是 | App Functionality | 账号 UUID |
 | Identifiers → Device ID | 是（2026-11-23 按建议申报） | App Functionality | APNs 设备令牌和安装编号会保存并关联账号。Apple 没点名推送令牌，申报更稳妥 |
 | Other Data → Other Data Types | 是 | App Functionality | 学校、专业、毕业年份、课程、好友和拉黑关系 |

@@ -41,10 +41,12 @@ describe("公开政策页", () => {
     expect(screen.getByRole("heading", { level: 2, name: "注销账号" })).toBeTruthy();
   });
 
-  it("公开联系邮箱未决定时不显示占位地址", () => {
+  it("四个公开页都显示同一个联系邮箱", () => {
     for (const Page of [PrivacyPage, PrivacyPageEn, TermsPage, SupportPage]) {
       render(<Page />);
-      expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+      const links = [...document.querySelectorAll('a[href^="mailto:"]')].map((link) => link.getAttribute("href"));
+      expect(links.length).toBeGreaterThan(0);
+      expect(new Set(links)).toEqual(new Set(["mailto:coursemate89@gmail.com"]));
       cleanup();
     }
   });
