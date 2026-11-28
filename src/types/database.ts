@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
@@ -96,6 +96,7 @@ export type Database = {
           id: string
           reason: string
           reporter_id: string | null
+          resolved_at: string | null
           status: string
           target_id: string
           target_type: string
@@ -106,6 +107,7 @@ export type Database = {
           id?: string
           reason: string
           reporter_id?: string | null
+          resolved_at?: string | null
           status?: string
           target_id: string
           target_type: string
@@ -116,9 +118,34 @@ export type Database = {
           id?: string
           reason?: string
           reporter_id?: string | null
+          resolved_at?: string | null
           status?: string
           target_id?: string
           target_type?: string
+        }
+        Relationships: []
+      }
+      content_filter_terms: {
+        Row: {
+          created_at: string
+          id: number
+          match_mode: string
+          note: string | null
+          term: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          match_mode: string
+          note?: string | null
+          term: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          match_mode?: string
+          note?: string | null
+          term?: string
         }
         Relationships: []
       }
@@ -810,6 +837,30 @@ export type Database = {
           },
         ]
       }
+      member_suspensions: {
+        Row: {
+          email_hash: string
+          reason: string | null
+          suspended_at: string
+          suspended_by: string | null
+          user_id: string | null
+        }
+        Insert: {
+          email_hash: string
+          reason?: string | null
+          suspended_at?: string
+          suspended_by?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          email_hash?: string
+          reason?: string | null
+          suspended_at?: string
+          suspended_by?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           body: string
@@ -1065,18 +1116,21 @@ export type Database = {
       report_evidence: {
         Row: {
           captured_at: string
+          redacted_at: string | null
           report_id: string
           reported_user_id: string | null
           snapshot: Json
         }
         Insert: {
           captured_at?: string
+          redacted_at?: string | null
           report_id: string
           reported_user_id?: string | null
           snapshot: Json
         }
         Update: {
           captured_at?: string
+          redacted_at?: string | null
           report_id?: string
           reported_user_id?: string | null
           snapshot?: Json
@@ -1300,6 +1354,12 @@ export type Database = {
         Args: { target_school?: string }
         Returns: string
       }
+      admin_suspend_member: {
+        Args: { suspension_reason?: string; target_user: string }
+        Returns: string
+      }
+      admin_unsuspend_email: { Args: { target_email: string }; Returns: string }
+      admin_unsuspend_member: { Args: { target_user: string }; Returns: string }
       can_access_course_conversation: {
         Args: { target_conversation: string }
         Returns: boolean
@@ -1351,6 +1411,14 @@ export type Database = {
         Args: { target_action: string }
         Returns: boolean
       }
+      contains_blocked_content: { Args: { input: string }; Returns: boolean }
+      content_filter_compact: { Args: { input: string }; Returns: string }
+      content_filter_normalize: { Args: { input: string }; Returns: string }
+      content_filter_term_key: {
+        Args: { mode: string; raw_term: string }
+        Returns: string
+      }
+      content_filter_words: { Args: { input: string }; Returns: string }
       create_behavior_report: {
         Args: {
           report_details?: string
@@ -1363,6 +1431,7 @@ export type Database = {
           result_status: string
         }[]
       }
+      current_member_is_suspended: { Args: never; Returns: boolean }
       current_platform_role: { Args: never; Returns: string }
       current_school_id: { Args: never; Returns: string }
       direct_message_clear_position: {
@@ -1469,6 +1538,7 @@ export type Database = {
           home_school_id: string
           onboarding_complete: boolean
           reverification_required: boolean
+          suspended: boolean
           user_id: string
         }[]
       }
@@ -1582,6 +1652,7 @@ export type Database = {
         Args: { target_member_id: string }
         Returns: string
       }
+      member_is_suspended: { Args: { target_user: string }; Returns: boolean }
       member_requires_email_reverification: { Args: never; Returns: boolean }
       members_are_blocked: {
         Args: { first_member: string; second_member: string }
@@ -1606,6 +1677,7 @@ export type Database = {
       }
       record_email_verification: { Args: never; Returns: string }
       record_password_set: { Args: never; Returns: string }
+      redact_expired_report_evidence: { Args: never; Returns: number }
       register_mobile_push_device: {
         Args: {
           target_environment?: string
@@ -1698,6 +1770,7 @@ export type Database = {
         Returns: string
       }
       shares_course_with: { Args: { target_user: string }; Returns: boolean }
+      suspension_email_hash: { Args: { email: string }; Returns: string }
       write_admin_audit: {
         Args: {
           action_name: string
