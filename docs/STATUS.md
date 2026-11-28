@@ -1,5 +1,26 @@
 # 当前状态
 
+## 2026-11-28：上架前治理功能上线（举报、过滤、停用、政策页、网页注销）
+
+用户同意后按顺序合并 PR #67 → #69 → #68 → #70（`main` `989d91c`），应用迁移，发布前端。
+
+**合并**：#68 与已合并的 #69 在 STATUS 和两个索引文件上冲突，保留了两边。#70 原本叠在 #68 上，合并前改目标为 `main` 并合入最新 `main`。合并后的最终代码 `npm test` 125 文件／919 项 → build → lint → typecheck 通过。注意：默认并行度跑全量测试时，内存数据库测试有 7 个 worker 因内存不足崩溃（不是断言失败），用 `npm test -- --maxWorkers=6` 后全部通过。
+
+**备份**：自动权限检查不允许 Claude 导出生产数据，由用户本人执行 `supabase db dump --linked`，得到仓库外的 `D:\Projects\self_Project\coursemate-prod-schema-20261128.sql`（224 KB）和 `coursemate-prod-data-20261128.sql`（13.4 MB），含用户数据，确认无误后自行处理。
+
+**生产库**（`CourseMate-east`，`xpmkpkplftgtfzecdwpd`）：dry run 确认只有这四条待推；随后 `supabase db push --linked --yes` 依次应用 `202611220001_course_message_reporting`、`202611220002_content_filter`、`202611220003_report_evidence_retention`、`202611230001_member_suspension`。只读核对结果：
+- `content_filter_terms`、`member_suspensions` 存在且 RLS 开启，均为 0 行；`behavior_reports.resolved_at`、`report_evidence.redacted_at` 存在，已处理的旧举报都补上了处理时间。
+- 5 个新触发器都在（消息、好友申请、资料的过滤；举报处理时间；停用成员改资料）。
+- anon 和 authenticated 都不能执行 `contains_blocked_content`、`member_is_suspended`、`redact_expired_report_evidence`、`enforce_content_filter`、`content_filter_normalize`；`admin_*` 停用函数和 `current_member_is_suspended` 只开放给 authenticated。
+- 注册 Hook 已包含停用检查，`supabase_auth_admin` 可以执行；`get_member_context` 返回 `suspended`。迁移历史最新一条是 `202611230001`。
+- 从生产重新生成 `src/types/database.ts`，与仓库相比只多了新表、新列、新函数（另有 `PostgrestVersion` 14.5 → 14.17），已提交。
+
+**前端**：在 `main` 的全新克隆里执行 `npx vercel deploy --prod`，得到 `course-mate-fun1y5y9j`（`dpl_HANcDSareWKvtFQL1zgHr2BuEh8X`），生产域名已经指向它，`x-vercel-id` 是 `cle1::cle1`。回滚目标：`course-mate-iukzzet7m`（`dpl_9AK6FaU5eVXU9LZFwFrARgCQbR2U`）。旧前端兼容新库，回滚不需要动数据库。
+
+**线上冒烟（未登录）**：`/login` 200，有“登录即表示你同意”；`/privacy`、`/privacy/en`、`/terms`、`/support` 都是 200，都显示 `coursemate89@gmail.com`；`/dashboard`、`/settings`、`/suspended`、`/termsx` 都是 307 跳登录页；移动端 `schools` 200，未带令牌的 `session` 401，`GET reports` 405。
+
+**未验证**：登录后的页面都没在生产走查，包括设置页、网页注销、课程消息举报、过滤拦截、停用流程，因为这些都需要真实账号，注销和停用还会真的改动账号。禁词表仍为空，**过滤还没有实际作用**，等用户在 SQL Editor 运行初始词表。App 端需要丹尼对接：消息 422、`account_suspended`、课程消息举报、设置页结构。
+
 ## 2026-11-23：停用（封禁）违规账号
 
 用户按推荐方案确认。分支 `feature/member-suspension`（基于 PR #68 的分支），迁移 `202611230001_member_suspension.sql`：
