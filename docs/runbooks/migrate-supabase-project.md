@@ -94,6 +94,18 @@ select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace whe
 
 Realtime 表对不上时补 `alter publication supabase_realtime add table public.<表名>;`。
 
+**核对 `auth.users` 上的触发器（必做）。** 我们的触发器建在 `auth.users` 上、函数在 `public`；只导出 `public` 时触发器会丢，而且网站表面正常。2026-09-25 搬迁就丢了两个，直到 11-29 才发现：期间没有任何新用户能注册成功（验证码通过后被登出、提示“暂时不可用”），成员也能改登录邮箱。在两个库分别执行，结果应一致：
+
+```sql
+select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal order by 1;
+-- 应至少含：bind_member_account_after_email_confirmation、discard_password_before_email_ownership、
+-- reject_course_mate_auth_email_change
+select count(*) from auth.users u left join public.member_accounts m on m.user_id = u.id
+where u.email_confirmed_at is not null and m.user_id is null;   -- 应为 0
+```
+
+缺了就应用 `202611290001_restore_auth_user_triggers.sql`（可重复执行，含补登记）。切换后再用一个**从没注册过**的学校邮箱实际走一遍验证码登录。
+
 ## 6. 重配 Auth 后台项
 
 这些是项目设置，不在 dump 里，逐项按[新建项目手册](./new-supabase-project.md)第 2–5 步：**Before User Created Hook（最危险，配完必须用三类非法邮箱实测都返回 403）**、自定义 SMTP、`Magic Link` 与 `Confirm signup` 两个邮件模板、OTP 长度与有效期、限流、**Access token expiry time 设为 900 秒**（代码本地验证令牌，这个值是撤销窗口的上限，见 [ADR-0009](../adr/0009-verify-access-token-locally.md)），另外要设 Site URL 与 Redirect URLs。`schools.enabled` 是数据，已随 dump 迁移，不用重开。
