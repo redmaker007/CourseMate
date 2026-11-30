@@ -1,0 +1,25 @@
+{
+  "cli": {
+    "requireCommit": true
+  },
+  "build": {
+    "development": {
+      "node": "24.20.0",
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "env": { "EXPO_PUBLIC_COURSEMATE_ENV": "development" }
+    },
+    "preview": {
+      "node": "24.20.0",
+      "distribution": "internal",
+      "environment": "preview",
+      "env": { "EXPO_PUBLIC_COURSEMATE_ENV": "preview" }
+    },
+    "production": {
+      "node": "24.20.0",
+      "environment": "production",
+      "env": { "EXPO_PUBLIC_COURSEMATE_ENV": "production" }
+    }
+  }
+}
