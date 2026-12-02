@@ -106,6 +106,15 @@ where u.email_confirmed_at is not null and m.user_id is null;   -- 应为 0
 
 缺了就应用 `202611290001_restore_auth_user_triggers.sql`（可重复执行，含补登记）。切换后再用一个**从没注册过**的学校邮箱实际走一遍验证码登录。
 
+**整库结构比对（必做，约 2 分钟）。** 上面几项只是抽查；这一步把新库的表、字段、RLS、策略、函数定义与权限、触发器、索引、约束和实时推送，与仓库迁移链从零建出的结果逐行比对。在已 link 到**新库**的仓库根目录执行（只读）：
+
+```bash
+npx supabase db query --linked --read-only --file scripts/schema-drift/catalog.sql --output-format json > schema-catalog.json
+node scripts/schema-drift-check.mjs schema-catalog.json
+```
+
+不同 CLI 版本用 `--linked` 或 `--remote` 指定远端，以 `npx supabase db query --help` 为准。输出“结构一致”即通过；有差异会逐行列出“只在真实库 / 只在迁移链”，逐条补迁移修正，不要在后台手改。`schema-catalog.json` 不要提交。Auth 后台设置（第 6 步）和数据本身不在比对范围内。除了搬库，手工改过生产库或怀疑漏跑迁移时也可以跑这一步。
+
 ## 6. 重配 Auth 后台项
 
 这些是项目设置，不在 dump 里，逐项按[新建项目手册](./new-supabase-project.md)第 2–5 步：**Before User Created Hook（最危险，配完必须用三类非法邮箱实测都返回 403）**、自定义 SMTP、`Magic Link` 与 `Confirm signup` 两个邮件模板、OTP 长度与有效期、限流、**Access token expiry time 设为 900 秒**（代码本地验证令牌，这个值是撤销窗口的上限，见 [ADR-0009](../adr/0009-verify-access-token-locally.md)），另外要设 Site URL 与 Redirect URLs。`schools.enabled` 是数据，已随 dump 迁移，不用重开。
