@@ -59,4 +59,21 @@ describe("AppShell", () => {
     rerender(<AppShell data={{ ...data, showAdmin: true }}>内容</AppShell>);
     expect(screen.getByRole("link", { name: "管理后台" }).getAttribute("href")).toBe("/admin");
   });
+
+  it("设置与「我的」并列：桌面导航栏和手机底栏都有入口，并标记当前页", () => {
+    navigation.usePathname.mockReturnValue("/settings");
+    render(<AppShell data={data}>内容</AppShell>);
+
+    const rail = screen.getByRole("navigation", { name: "主导航" });
+    const railSettings = within(rail).getByRole("link", { name: "设置" });
+    expect(railSettings.getAttribute("href")).toBe("/settings");
+    expect(railSettings.getAttribute("aria-current")).toBe("page");
+    expect(within(rail).getByRole("link", { name: "我的" }).getAttribute("aria-current")).toBeNull();
+
+    const tabBar = screen.getByRole("navigation", { name: "底部导航" });
+    const tabSettings = within(tabBar).getByRole("link", { name: "设置" });
+    expect(tabSettings.getAttribute("href")).toBe("/settings");
+    expect(tabSettings.getAttribute("aria-current")).toBe("page");
+    expect(within(tabBar).getByRole("link", { name: "我" }).getAttribute("aria-current")).toBeNull();
+  });
 });

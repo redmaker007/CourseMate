@@ -53,7 +53,7 @@ export default function TermsPage() {
       </LegalSection>
 
       <LegalSection id="account" title="五、注销与停用">
-        <p>你可以随时在 App 或网站“我的 → 设置”里永久注销账号。我们可以停用违反本协议的账号。</p>
+        <p>你可以随时在 App 或网站“设置”里永久注销账号。我们可以停用违反本协议的账号。</p>
       </LegalSection>
 
       <LegalSection id="disclaimer" title="六、免责声明">
