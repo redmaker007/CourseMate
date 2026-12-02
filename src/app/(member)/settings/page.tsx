@@ -1,4 +1,4 @@
-import { ChevronLeft, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -32,14 +32,7 @@ export default async function SettingsPage() {
   return (
     <main className="page-enter min-h-full shrink-0 bg-canvas">
       <SchoolTestBanner member={member} />
-      <header className="flex items-center gap-1 border-b border-line bg-card px-2 py-3 md:px-4">
-        <Link
-          aria-label="返回我的"
-          className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-panel hover:text-ink"
-          href="/profile"
-        >
-          <ChevronLeft size={18} strokeWidth={1.75} />
-        </Link>
+      <header className="flex items-center gap-1 border-b border-line bg-card px-4 py-3">
         <h1 className="text-lg font-bold text-ink">设置</h1>
       </header>
 

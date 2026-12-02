@@ -16,7 +16,7 @@ export function courseColor(index: number): string {
   return `var(--course-${index % 8})`;
 }
 
-export type NavSection = "dashboard" | "messages" | "profile" | "course" | "other";
+export type NavSection = "dashboard" | "messages" | "profile" | "settings" | "course" | "other";
 
 /** 当前路径属于导航里的哪一项。私聊会话页和好友页都算「消息」。 */
 export function navSectionFor(pathname: string): NavSection {
@@ -25,7 +25,8 @@ export function navSectionFor(pathname: string): NavSection {
   if (pathname.startsWith("/friends") || pathname.startsWith("/messages/")) {
     return "messages";
   }
-  if (pathname.startsWith("/profile") || pathname.startsWith("/settings")) return "profile";
+  if (pathname.startsWith("/profile")) return "profile";
+  if (pathname.startsWith("/settings")) return "settings";
   return "other";
 }
 

@@ -32,6 +32,7 @@ describe("navSectionFor", () => {
     ["/friends/filtered", "messages"],
     ["/messages/abc", "messages"],
     ["/profile", "profile"],
+    ["/settings", "settings"],
     ["/admin", "other"],
   ] as const)("%s → %s", (pathname, section) => {
     expect(navSectionFor(pathname)).toBe(section);

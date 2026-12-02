@@ -36,7 +36,7 @@
 |---|---|
 | 注销删除账号、资料、关系、推送登记；本人消息换成“[消息已删除]”；删除相关好友申请 | `permanently_delete_member`，`202610260001_permanent_account_deletion.sql` |
 | 举报匿名保留（去掉 ID 和资料快照，保留原因、说明和正文） | 同上；决定记录见 `docs/handoffs/account-deletion-design.md` |
-| 注销要邮箱验证码，App 内或网页“我的 → 设置” | `docs/handoffs/mobile-account-deletion-api.md`；网页复用同一流程：`src/features/auth/web-account-deletion.ts`、`/settings` |
+| 注销要邮箱验证码，App 内或网页“设置” | `docs/handoffs/mobile-account-deletion-api.md`；网页复用同一流程：`src/features/auth/web-account-deletion.ts`、`/settings` |
 | 退出课程后消息保留 | 退出只删除 `course_members` 和 `conversation_members`，不删 `messages` |
 | 私聊不会自动清理 | 720 小时清理能力存在但没有定时任务（`docs/handoffs/direct-message-cleanup.md`） |
 | 举报证据正文处理完一年后删除 | `202611220003_report_evidence_retention.sql`（PR #67）：`resolved_at` + `redact_expired_report_evidence()`，每月手动执行，见 `docs/runbooks/report-handling.md` |
