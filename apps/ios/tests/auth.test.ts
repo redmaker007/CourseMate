@@ -287,5 +287,6 @@ test('环境缺失、非 HTTPS 或测试版指向已知生产域名时终止配�
   assert.equal(readConfig(undefined, 'https://test.example.edu'), null);
   assert.equal(readConfig('preview', 'http://test.example.edu'), null);
   assert.equal(readConfig('development', 'https://course-mate-three.vercel.app'), null);
+  assert.deepEqual(readConfig('preview', 'https://course-mate-three.vercel.app'), { environment: 'preview', origin: 'https://course-mate-three.vercel.app' });
   assert.deepEqual(readConfig('preview', 'https://test.example.edu/'), { environment: 'preview', origin: 'https://test.example.edu' });
 });

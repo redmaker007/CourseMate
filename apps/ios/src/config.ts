@@ -10,7 +10,8 @@ export function readConfig(environment: string | undefined, rawOrigin: string | 
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     return null;
   }
-  if (environment !== 'production' && url.hostname.toLowerCase().replace(/\.$/, '') === 'course-mate-three.vercel.app') return null;
+  // 本地开发（Metro）不连生产；首批内测的 preview 构建经负责人同意可连生产网站（2026-12-02）。
+  if (environment === 'development' && url.hostname.toLowerCase().replace(/\.$/, '') === 'course-mate-three.vercel.app') return null;
   return { environment, origin: url.origin.toLowerCase() };
 }
 

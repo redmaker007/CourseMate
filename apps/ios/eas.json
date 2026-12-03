@@ -14,7 +14,11 @@
       "node": "24.20.0",
       "distribution": "internal",
       "environment": "preview",
-      "env": { "EXPO_PUBLIC_COURSEMATE_ENV": "preview" }
+      "env": {
+        "EXPO_PUBLIC_COURSEMATE_ENV": "preview",
+        "EXPO_PUBLIC_COURSEMATE_API_ORIGIN": "https://course-mate-three.vercel.app",
+        "EXPO_PUBLIC_COURSEMATE_COURSE_REPORTS": "true"
+      }
     },
     "production": {
       "node": "24.20.0",
