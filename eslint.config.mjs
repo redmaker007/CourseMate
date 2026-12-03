@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Expo 客户端使用自己的 ESLint 配置。
+    "apps/ios/**",
   ]),
 ]);
 
