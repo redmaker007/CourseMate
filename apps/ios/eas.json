@@ -1,6 +1,7 @@
 {
   "cli": {
-    "requireCommit": true
+    "requireCommit": true,
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
@@ -23,7 +24,16 @@
     "production": {
       "node": "24.20.0",
       "environment": "production",
-      "env": { "EXPO_PUBLIC_COURSEMATE_ENV": "production" }
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_COURSEMATE_ENV": "production",
+        "EXPO_PUBLIC_COURSEMATE_API_ORIGIN": "https://course-mate-three.vercel.app"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": { "ascAppId": "6842249798" }
     }
   }
 }

@@ -13,6 +13,8 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: production ? 'com.coursemate.ios' : 'com.coursemate.ios.development',
     supportsTablet: false,
+    // 只用 HTTPS 等系统自带加密，属于出口合规豁免；上传 TestFlight 时不再逐次询问。
+    infoPlist: { ITSAppUsesNonExemptEncryption: false },
   },
   plugins: ['expo-secure-store', 'expo-dev-client'],
   extra: {
