@@ -1,5 +1,3 @@
-import { Settings } from "lucide-react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Avatar } from "@/components/ui/chat";
@@ -65,17 +63,6 @@ export default async function ProfilePage() {
             submitLabel="保存修改"
           />
         </section>
-
-        <Link
-          className="flex items-center justify-between rounded-xl border border-line bg-card px-4 py-3 text-sm font-medium text-ink hover:bg-panel"
-          href="/settings"
-        >
-          <span className="flex items-center gap-2">
-            <Settings size={16} strokeWidth={1.75} />
-            设置
-          </span>
-          <span className="text-xs text-muted">密码、通知、隐私、退出与注销 ›</span>
-        </Link>
       </div>
     </main>
   );

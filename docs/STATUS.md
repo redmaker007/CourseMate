@@ -1,5 +1,27 @@
 # 当前状态
 
+## 2026-12-03：App 私信打不开（手机接口读不到私聊已读位置）
+
+12-02 首个 iOS 内测（TestFlight，连生产）发现：课程群聊正常，打开任何私信都提示无法使用。生产请求日志显示 `GET /api/mobile/v1/conversations/<私聊 id>` 一律 404；Supabase 接口日志显示后端读完 `conversation_members` 就返回，没有调用 `get_direct_conversation_view`。原因：`conversation_members` 只有课程群读取策略（`202609100001`），手机接口 `readMobileConversationState` 以成员身份直接读自己的已读 / 清除位置，私聊里读不到，按“不是成员”返回 404。网页私聊走 security definer 函数，不受影响；手机接口测试用的是模拟数据库，所以没测出来。不是搬库遗漏（11-30 结构比对一致）。
+
+- 迁移 `202612030001_direct_conversation_member_self_read.sql`：私聊成员只能读自己那一行，仍要求能访问该私聊（已完成引导、未停用、是成员）；读不到对方的已读位置。完整迁移链 + 真实 RLS 测试；去掉该迁移时测试全部失败。
+- **待用户同意后应用到生产**；网页和 App 都不需要重新发布。
+
+## 2026-11-30：生产库与迁移链整库结构比对（差异已修复，12-01 复查一致）
+
+为确认 09-25 搬库没有漏掉触发器以外的东西，只读比对了生产库与完整迁移链（PGlite 从零建）的 1,318 个结构对象：表、字段、RLS、策略、函数定义与安全设置、表和函数授权、触发器、索引、约束、realtime 表全部一致。唯一差异：生产库 `service_role` 能直接执行内部函数 `eligible_direct_message_cleanup`，而 `202609110005` 收回了这项权限，应是搬迁恢复授权时多给的。`service_role` 本身有全库权限，函数也只读，不构成安全问题。
+
+- 迁移 `202611300001_revoke_cleanup_helper_from_service_role.sql` 收回这项权限，可重复执行；清理流程走 security definer 函数，不受影响（有 PGlite 测试）。12-01 经用户同意合并（PR #75）并应用到生产，不需要重新发布前端；应用后只读复查生产，比对脚本输出“结构一致”（1,318 个对象）。
+- 比对工具进仓库：`scripts/schema-drift/catalog.sql` + `scripts/schema-drift-check.mjs`，迁移手册第 5 步改为必做的整库比对。Auth 后台设置和数据本身不在比对范围内。
+
+## 2026-11-29：生产库自 09-25 起无法注册新用户（已修复并应用）
+
+建审核账号时发现：验证码通过后立即被登出、提示暂时不可用，重试则提示验证码过期。只读核对生产库：`auth.users` 上只剩 `discard_password_before_email_ownership`，`202609050002` 建的 `bind_member_account_after_email_confirmation` 与 `reject_course_mate_auth_email_change` 都不在。原因是 09-25 搬库只导出了 `public`，触发器没跟过去，迁移历史却登记为已应用。最新的成员账号创建于 09-14，即搬库后没有人注册成功；改登录邮箱的保护也一并失效。
+
+- 修复：迁移 `202611290001_restore_auth_user_triggers.sql` 重建两个触发器，并给已确认邮箱、没有成员账号的用户按域名补登记（生产当时只有 1 个，即审核别名账号）。PGlite 测试模拟搬迁后的状态。
+- 迁移手册第 5 步加了 `auth.users` 触发器与孤立用户的核对。
+- 11-29 经用户同意已应用到生产：三个触发器齐全、孤立用户为 0，新注册恢复正常；不需要重新发布前端。
+
 ## 2026-11-28：App Store 审核账号方案（文档，未建账号）
 
 审核员没有学校邮箱、收不到验证码，无法登录。方案：用学校邮箱的 `+` 别名（如 `name+appreview@umich.edu`）另建一个普通成员账号并设密码，审核员用密码登录；再建一个“同学”别名账号预先互加好友、互发私信，方便审核员试举报和拉黑。每次提交前由我们用验证码登录一次，把 ADR-0011 的 30 天重新算起。不改代码和登录规则。步骤与 App Store Connect 的 Notes 模板见[审核账号手册](runbooks/app-review-account.md)。

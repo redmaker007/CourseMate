@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, MessageSquare, User } from "lucide-react";
+import { CalendarDays, MessageSquare, Settings, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -10,6 +10,7 @@ const TABS: { label: string; href: string; section: NavSection; icon: typeof Use
   { label: "课表", href: "/dashboard", section: "dashboard", icon: CalendarDays },
   { label: "消息", href: "/friends", section: "messages", icon: MessageSquare },
   { label: "我", href: "/profile", section: "profile", icon: User },
+  { label: "设置", href: "/settings", section: "settings", icon: Settings },
 ];
 
 /** 手机端（宽度 < 768px）底部标签栏。 */

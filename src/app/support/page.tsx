@@ -22,7 +22,7 @@ export default function SupportPage() {
       <LegalSection id="sign-in" title="登录">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>第一次使用请选“验证码登录”，用学校邮箱接收 6 位验证码。收不到时先检查垃圾邮件。</li>
-          <li>登录后可以在“我的 → 设置”里设置密码，之后可以用密码登录。</li>
+          <li>登录后可以在“设置”里设置密码，之后可以用密码登录。</li>
           <li>为了确认你仍是在校学生，每 30 天需要用验证码登录一次。</li>
         </ul>
       </LegalSection>
@@ -38,7 +38,7 @@ export default function SupportPage() {
 
       <LegalSection id="deletion" title="注销账号">
         <p>
-          在 iOS App 内或网站“我的 → 设置 → 注销账号”可以永久注销。注销后会删除什么、保留什么，见
+          在 iOS App 内或网站“设置 → 注销账号”可以永久注销。注销后会删除什么、保留什么，见
           <Link className="font-medium text-accent hover:opacity-80" href="/privacy#deletion">隐私政策第六节</Link>。
         </p>
       </LegalSection>

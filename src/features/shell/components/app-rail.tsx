@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, MessageSquare, Plus, ShieldCheck, User } from "lucide-react";
+import { CalendarDays, MessageSquare, Plus, Settings, ShieldCheck, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
@@ -133,6 +133,18 @@ export function AppRail({ courses, directUnread, showAdmin }: ShellData) {
           <ShieldCheck size={18} strokeWidth={1.75} />
         </Link>
       ) : null}
+
+      <Link
+        aria-current={section === "settings" ? "page" : undefined}
+        aria-label="设置"
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+          section === "settings" ? "bg-panel text-brand" : "text-muted hover:bg-panel hover:text-ink"
+        }`}
+        href="/settings"
+        title="设置"
+      >
+        <Settings size={18} strokeWidth={1.75} />
+      </Link>
 
       <Link
         aria-current={section === "profile" ? "page" : undefined}

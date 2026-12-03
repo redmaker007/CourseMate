@@ -104,7 +104,7 @@ export default function PrivacyPage() {
 
       <LegalSection id="deletion" title="六、永久注销账号">
         <p>
-          你可以在 CourseMate iOS App 内，或在网站的“我的 → 设置 → 注销账号”永久注销账号。
+          你可以在 CourseMate iOS App 内，或在网站的“设置 → 注销账号”永久注销账号。
           为防止误操作，注销前需要输入发送到你学校邮箱的验证码。注销后：
         </p>
         <ul className="list-disc space-y-1.5 pl-5">

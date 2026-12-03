@@ -23,14 +23,14 @@ Apple 审核员必须能登录才能审 App（App Review Guidelines 2.1：需要
 
 ## 二、填 App Store Connect
 
-在 App 版本页的 **App Review Information → Sign-in required** 里填：
+在 App Store Connect 里打开 App **CourseMate: Chat**（这是提交审核用的 App 名称），在版本页的 **App Review Information → Sign-in required** 里填：
 
 - **User name**：审核账号的完整邮箱（带 `+appreview`）
 - **Password**：上面设的密码
 - **Notes**（可以直接用下面这段英文，按实际情况改括号里的内容）：
 
 ```text
-CourseMate is limited to students of supported universities, so sign-up requires a school email
+CourseMate: Chat is limited to students of supported universities, so sign-up requires a school email
 and a one-time code. Please use the demo account above and choose "Sign in with password" on the
 login screen. This account has never been an admin and only sees member features.
 
