@@ -36,6 +36,7 @@
 | 管理员跨校测试、当前学校判断 | [ADR-0006](adr/0006-admin-cross-school-testing.md)、[管理手册](runbooks/platform-admin.md)「切换测试学校」 | `supabase/migrations/202609120002_admin_school_testing.sql`；`src/features/admin/school-test-actions.ts`；`src/features/auth/session.ts` |
 | xlsx 解析或导入脚本 | [录入课程](runbooks/seed-courses.md)；课程数据来源规则读 [ADR-0012](adr/0012-course-catalog-from-public-pages.md)（取代 ADR-0002） | `scripts/course-catalog-parse.mts`；`scripts/import-course-catalog.mts`；`src/features/admin/components/catalog-import.tsx` |
 | 大厅与页面布局 | [协作约定](../CONTRIBUTING.md)、[路由交接](handoffs/frontend-routing-and-dashboard.md) | `src/app/**/page.tsx`；`src/features/*/components/`；导航外壳：`src/app/(member)/layout.tsx`、`src/features/shell/`；设计变量：`src/app/globals.css` |
+| iOS App 界面设计稿 | [iOS 界面设计稿](design/ios/README.md)（Discord 式布局，深色） | `docs/design/ios/`（设计源文件，非 App 代码） |
 | 外观与深色模式 | 设计变量与深浅色两套取值在 `globals.css` 顶部注释；主题存 cookie、服务端直接输出 | `src/features/theme/`；`src/app/layout.tsx`（读 cookie）；`src/app/globals.css`；切换入口在导航栏底部和「我的」页 |
 | 延迟显示（网络 / 服务毫秒读数） | [STATUS](STATUS.md)「延迟显示」一行；两个读数各测什么见 `measure-latency.ts` 里的注释 | `src/features/latency/`；`src/app/api/ping/route.ts`；`src/app/layout.tsx`（挂载）；`src/app/(member)/profile/page.tsx`（开关） |
 | 网页推送（私聊、好友申请通知） | [ADR-0010](adr/0010-web-push-via-restricted-rpc.md)、[推送运维手册](runbooks/web-push.md)；放弃 PWA 后只对电脑浏览器有用，见 [ADR-0013](adr/0013-drop-pwa-mobile-channel.md) | `src/features/push/`；`public/sw.js`；`supabase/migrations/202610040001_web_push.sql` |
