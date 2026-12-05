@@ -1,0 +1,39 @@
+{
+  "cli": {
+    "requireCommit": true,
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "node": "24.20.0",
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "env": { "EXPO_PUBLIC_COURSEMATE_ENV": "development" }
+    },
+    "preview": {
+      "node": "24.20.0",
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_COURSEMATE_ENV": "preview",
+        "EXPO_PUBLIC_COURSEMATE_API_ORIGIN": "https://course-mate-three.vercel.app",
+        "EXPO_PUBLIC_COURSEMATE_COURSE_REPORTS": "true"
+      }
+    },
+    "production": {
+      "node": "24.20.0",
+      "environment": "production",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_COURSEMATE_ENV": "production",
+        "EXPO_PUBLIC_COURSEMATE_API_ORIGIN": "https://course-mate-three.vercel.app"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": { "ascAppId": "6842249798" }
+    }
+  }
+}

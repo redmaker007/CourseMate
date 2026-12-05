@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+.npm-cache/
+dist/
+ios/
+android/
+.env*
+!.env.example
