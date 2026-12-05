@@ -33,25 +33,23 @@ export function createSupabaseCourseSearch(supabase: SupabaseClient<Database>, c
     getCurrentTerm: schoolId => currentTerm === undefined ? getSupabaseCurrentTerm(supabase, schoolId) : Promise.resolve(currentTerm),
 
     async findCandidateCourses({ schoolId, term, codePrefixes, titleTerm }) {
-      // 课号前缀只含字母数字（已规范化），可以直接拼进 or 过滤；课名关键词走单独的
-      // ilike 参数，由客户端负责转义，不拼字符串。
-      const [codeResult, titleResult] = await Promise.all([
-        codePrefixes.length
-          ? scoped(schoolId, term)
-            .or(codePrefixes.map(prefix => `code_normalized.like.${prefix}*`).join(","))
-            .order("code_normalized").order("id").limit(CANDIDATE_LIMIT)
-          : Promise.resolve({ data: [] as CourseRow[], error: null }),
+      // 每个课号前缀单独查、各取 CANDIDATE_LIMIT 行：合在一个 or 里按课号排序截断时，
+      // 字母序靠前的前缀会占满名额，把缩写换算出的学科挤掉。前缀已规范化为字母数字，
+      // 可以直接用 like；课名关键词由客户端转义后走 ilike，不拼字符串。
+      const results = await Promise.all([
+        ...codePrefixes.map(prefix => scoped(schoolId, term)
+          .like("code_normalized", `${prefix}%`)
+          .order("code_normalized").order("id").limit(CANDIDATE_LIMIT)),
         titleTerm
           ? scoped(schoolId, term).ilike("title", `%${escapeLikePattern(titleTerm)}%`)
             .order("code_normalized").order("id").limit(CANDIDATE_LIMIT)
           : Promise.resolve({ data: [] as CourseRow[], error: null }),
       ]);
-      if (codeResult.error) throw codeResult.error;
-      if (titleResult.error) throw titleResult.error;
 
       const byId = new Map<string, CourseCatalogEntry>();
-      for (const row of [...(codeResult.data ?? []), ...(titleResult.data ?? [])]) {
-        byId.set(row.id, toEntry(row));
+      for (const result of results) {
+        if (result.error) throw result.error;
+        for (const row of result.data ?? []) byId.set(row.id, toEntry(row));
       }
       return [...byId.values()];
     },

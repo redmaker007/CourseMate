@@ -107,11 +107,13 @@ function classifyMatch(
   if (plan.aliasCodes.includes(courseCode)) {
     return { kind: "exact_code" as const, score: 0.99 };
   }
-  if (plan.queryCode && courseCode.startsWith(plan.queryCode)) {
-    return { kind: "code_prefix" as const, score: 1 };
-  }
+  // 查询本身是已知的学科叫法时，按该叫法的学科排在字面课号前缀前面：在 UW–Madison
+  // 搜「cs」，字面以 CS 开头的 CS&D、CSCS 有 60 门，排在前面会把 COMP SCI 挤出 50 条上限。
   if (plan.aliasCodes.some((prefix) => courseCode.startsWith(prefix))) {
     return { kind: "subject_alias" as const, score: 1 };
+  }
+  if (plan.queryCode && courseCode.startsWith(plan.queryCode)) {
+    return { kind: "code_prefix" as const, score: 1 };
   }
   if (plan.queryTitle && courseTitle.includes(plan.queryTitle)) {
     return { kind: "title_keyword" as const, score: 1 };
@@ -126,8 +128,8 @@ function classifyMatch(
 
 const MATCH_PRIORITY: Record<CourseMatchKind, number> = {
   exact_code: 0,
-  code_prefix: 1,
-  subject_alias: 2,
+  subject_alias: 1,
+  code_prefix: 2,
   title_keyword: 3,
   title_similar: 4,
 };
