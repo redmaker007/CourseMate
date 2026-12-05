@@ -1,5 +1,13 @@
 # 当前状态
 
+## 2026-12-04：UW–Madison 搜「cs」仍搜不到 Computer Science（待合并）
+
+PR #65 的缩写表本身没错（`uw-madison` → `COMP SCI`，生产学科代码已核对），但排序把「字面课号前缀」排在「缩写换算出的学科」前面。生产库 Madison `2026-fall` 里字面以 CS 开头的有 CS&D 43 门、CSCS 17 门，共 60 门，占满 50 条上限，COMP SCI 83 门全部被截掉。另一个同类隐患：数据库候选查询把各前缀合在一个 `or` 里按课号排序取 100 行，字母序靠前的前缀会挤掉缩写学科（如密歇根 `cs` 的 EECS）。
+
+- 修复：查询是已知学科叫法时，缩写学科排在字面前缀前（精确课号仍最先）；候选查询改为每个前缀单独取 100 行。不需要迁移或改数据。
+- 测试：按生产数量复现的课程服务测试 + 新增 Supabase 适配器测试。本次 `npm test` 130 文件／937 项 → build → lint → typecheck 通过；未在生产网站走查。
+- 合并后需要重新发布前端（网页与 App 接口都用同一搜索服务）。
+
 ## 2026-12-03：App 私信打不开（手机接口读不到私聊已读位置）
 
 12-02 首个 iOS 内测（TestFlight，连生产）发现：课程群聊正常，打开任何私信都提示无法使用。生产请求日志显示 `GET /api/mobile/v1/conversations/<私聊 id>` 一律 404；Supabase 接口日志显示后端读完 `conversation_members` 就返回，没有调用 `get_direct_conversation_view`。原因：`conversation_members` 只有课程群读取策略（`202609100001`），手机接口 `readMobileConversationState` 以成员身份直接读自己的已读 / 清除位置，私聊里读不到，按“不是成员”返回 404。网页私聊走 security definer 函数，不受影响；手机接口测试用的是模拟数据库，所以没测出来。不是搬库遗漏（11-30 结构比对一致）。
