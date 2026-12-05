@@ -22,6 +22,11 @@ const SUBJECT_ALIASES: SubjectAlias[] = [
     subjects: { "uw-madison": ["COMP SCI"], umich: ["EECS"], msu: ["CSE"] },
   },
   {
+    // 只给密歇根：UW–Madison 和 MSU 的 DS 是另一个学科（设计类），按原文搜。
+    names: ["ds", "datasci", "data sci", "data science"],
+    subjects: { umich: ["DATASCI"] },
+  },
+  {
     names: ["ece", "ee", "electrical engineering", "electrical and computer engineering"],
     subjects: { "uw-madison": ["ECE"], umich: ["EECS", "ECE"], msu: ["ECE"] },
   },

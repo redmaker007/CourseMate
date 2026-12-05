@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-05：密歇根搜「ds」找不到 DATASCI（待合并）
+
+缩写表没有数据科学：密歇根学科代码是 `DATASCI`（生产 17 门），没有以 DS 开头的课号，搜 `ds` 只剩课名里碰巧含 ds 的结果（Threads、SolidStruct…）。新增缩写 ds / datasci / data science → 密歇根 `DATASCI`；UW–Madison（33 门）和 MSU（32 门）的 `DS` 是另一个学科，按原文搜，不加映射。本次 `npm test` 130 文件／938 项 → build → lint → typecheck 通过；合并后需重新发布前端，未在生产走查。
+
 ## 2026-12-04：UW–Madison 搜「cs」仍搜不到 Computer Science（12-05 已合并并发布）
 
 PR #65 的缩写表本身没错（`uw-madison` → `COMP SCI`，生产学科代码已核对），但排序把「字面课号前缀」排在「缩写换算出的学科」前面。生产库 Madison `2026-fall` 里字面以 CS 开头的有 CS&D 43 门、CSCS 17 门，共 60 门，占满 50 条上限，COMP SCI 83 门全部被截掉。另一个同类隐患：数据库候选查询把各前缀合在一个 `or` 里按课号排序取 100 行，字母序靠前的前缀会挤掉缩写学科（如密歇根 `cs` 的 EECS）。
