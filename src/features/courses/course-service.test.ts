@@ -81,20 +81,45 @@ describe("CourseService.searchCourses", () => {
     expect(result[0].matchKind).toBe("exact_code");
   });
 
-  it("支持代码前缀并保持确定顺序", async () => {
+  it("支持代码前缀并保持确定顺序；查询是已知缩写时本校学科排在字面前缀前", async () => {
     const service = createCourseService(createCatalog());
     const result = await service.searchCourses("uw-madison", "CS 54");
 
     expect(result.map((course) => course.id)).toEqual([
+      "course-compsci-540",
       "course-cs-540",
       "course-cs-544",
-      "course-compsci-540",
     ]);
     expect(result.map((course) => course.matchKind)).toEqual([
-      "code_prefix",
-      "code_prefix",
       "subject_alias",
+      "code_prefix",
+      "code_prefix",
     ]);
+
+    const plain = await service.searchCourses("uw-madison", "STAT 3");
+    expect(plain.map((course) => course.matchKind)).toEqual(["code_prefix"]);
+  });
+
+  it("UW–Madison 搜 cs：字面以 CS 开头的课再多，COMP SCI 也不会被挤出 50 条上限", async () => {
+    // 按 2026-12-04 生产库：COMP SCI 83 门，CS&D 43 门，CSCS 17 门。
+    const make = (subject: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `${subject}-${index}`,
+        schoolId: "uw-madison",
+        code: `${subject} ${100 + index}`,
+        title: `${subject} course ${index}`,
+        term: "2026-fall",
+      }));
+    const catalog = [...make("CS&D", 43), ...make("CSCS", 17), ...make("COMP SCI", 83)];
+    const service = createCourseService({
+      getCurrentTerm: async () => "2026-fall",
+      listCatalogCourses: async () => catalog,
+    });
+
+    const result = await service.searchCourses("uw-madison", "cs");
+    expect(result).toHaveLength(50);
+    expect(result.every((course) => course.code.startsWith("COMP SCI "))).toBe(true);
+    expect(result[0].code).toBe("COMP SCI 100");
   });
 
   it("支持课程名称关键词", async () => {
@@ -116,7 +141,7 @@ describe("CourseService.searchCourses", () => {
     expect(result.map((course) => course.matchKind)).toEqual(["exact_code", "exact_code"]);
   });
 
-  it("学科全称和缩写都能列出该学科的课，排在原文课号前缀之后", async () => {
+  it("学科全称和缩写都能列出该学科的课", async () => {
     const service = createCourseService(createCatalog());
     const byName = await service.searchCourses("uw-madison", "Computer Science");
     expect(byName.map((course) => course.id)).toEqual(["course-compsci-540"]);
