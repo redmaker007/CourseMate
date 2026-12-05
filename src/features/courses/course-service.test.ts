@@ -152,6 +152,28 @@ describe("CourseService.searchCourses", () => {
     expect(byStats[0].matchKind).toBe("subject_alias");
   });
 
+  it("密歇根的 ds 是 DATASCI，排在课名里碰巧含 ds 的课前面；其他学校的 DS 按原文", async () => {
+    const catalog: CourseCatalogEntry[] = [
+      { id: "umich-threads", schoolId: "umich", code: "AAS 317", title: "Threads", term: "2026-fall" },
+      { id: "umich-datasci", schoolId: "umich", code: "DATASCI 306", title: "Intro to Statistical Computing", term: "2026-fall" },
+      { id: "madison-ds", schoolId: "uw-madison", code: "DS 120", title: "Design Basics", term: "2026-fall" },
+    ];
+    const service = createCourseService({
+      getCurrentTerm: async () => "2026-fall",
+      listCatalogCourses: async ({ schoolId }) => catalog.filter((course) => course.schoolId === schoolId),
+    });
+
+    const umich = await service.searchCourses("umich", "ds");
+    expect(umich.map((course) => [course.id, course.matchKind])).toEqual([
+      ["umich-datasci", "subject_alias"],
+      ["umich-threads", "title_keyword"],
+    ]);
+    expect((await service.searchCourses("umich", "data science 306"))[0].id).toBe("umich-datasci");
+
+    const madison = await service.searchCourses("uw-madison", "ds");
+    expect(madison.map((course) => [course.id, course.matchKind])).toEqual([["madison-ds", "code_prefix"]]);
+  });
+
   it("缩写按学校映射：密歇根的 cs 是 EECS", async () => {
     const service = createCourseService(createCatalog());
     const result = await service.searchCourses("umich", "cs280");
