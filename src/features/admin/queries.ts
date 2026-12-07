@@ -15,6 +15,8 @@ export type AdminSchool = {
   nameEn: string;
   enabled: boolean;
   currentTerm: string | null;
+  /** 管理员开放的下学期，学生可以提前加入（ADR-0014）。 */
+  nextTerm: string | null;
   domains: string[];
   catalogCount: number;
   currentCourseCount: number;
@@ -99,6 +101,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       nameEn: row.name_en,
       enabled: row.enabled,
       currentTerm: row.current_term ?? null,
+      nextTerm: row.next_term ?? null,
       domains: row.domains ?? [],
       catalogCount: row.catalog_count,
       currentCourseCount: row.current_course_count,

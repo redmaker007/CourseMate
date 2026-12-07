@@ -57,17 +57,20 @@ async function perform(
   return { status: "success", message: describe(response.data) };
 }
 
-function describeMaterialized(prefix: string) {
+/** 物化对每个开放学期（当前学期、下学期）各返回一行，逐个学期说明。 */
+function describeMaterialized(prefix: string, empty = `${prefix}完成。`) {
   return (data: unknown) => {
-    const row = Array.isArray(data)
-      ? (data[0] as MaterializeResult | undefined)
-      : undefined;
-    if (!row) return `${prefix}完成。`;
+    const rows = Array.isArray(data) ? (data as MaterializeResult[]) : [];
+    if (rows.length === 0) return empty;
+    const invalid = rows[0].invalid_count;
     const skipped =
-      row.invalid_count > 0
-        ? `另有 ${row.invalid_count} 门因课号超过 20 字或课名超过 120 字没有生成（目录里保留原文）。`
+      invalid > 0
+        ? `另有 ${invalid} 门因课号超过 20 字或课名超过 120 字没有生成（目录里保留原文）。`
         : "";
-    return `${prefix}${row.materialized_term}：新建 ${row.created_count} 门课程，已存在 ${row.existing_count} 门。${skipped}`;
+    const terms = rows
+      .map((row) => `${row.materialized_term}：新建 ${row.created_count} 门课程，已存在 ${row.existing_count} 门。`)
+      .join("");
+    return `${prefix}${terms}${skipped}`;
   };
 }
 
@@ -190,7 +193,26 @@ export async function setCurrentTermAction(
   );
 }
 
-/** 把目录物化成当前学期的课程。课表导入完成后由导入组件直接调用。 */
+/**
+ * 开放或关闭下学期。开放后学生可以提前加入下学期的课；留空提交表示关闭，
+ * 已加入的下学期课程群会归档成只读，重新开放后恢复。
+ */
+export async function setNextTermAction(
+  _previousState: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const term = field(formData, "term");
+  return perform(
+    (supabase) =>
+      supabase.rpc("admin_set_next_term", {
+        target_school: field(formData, "schoolId"),
+        new_term: term,
+      }),
+    describeMaterialized("已开放下学期 ", "已关闭下学期。"),
+  );
+}
+
+/** 把目录物化成开放学期的课程。课表导入完成后由导入组件直接调用。 */
 export async function materializeCatalogForSchool(
   schoolId: string,
 ): Promise<AdminActionState> {
@@ -210,8 +232,8 @@ export async function materializeAction(
 }
 
 const SAVE_COURSE_MESSAGES: Record<string, string> = {
-  created: "已加入目录，并建好了当前学期的课程，学生现在就能搜到。",
-  updated: "已更新目录和当前学期的课程。",
+  created: "已加入目录，并建好了开放学期（当前学期和已开放的下学期）的课程，学生现在就能搜到。",
+  updated: "已更新目录和开放学期的课程。",
   catalog_only:
     "已加入目录，但没有建出当前学期的课程：学校还没设学期，或课号超过 20 字、课名超过 120 字。",
 };

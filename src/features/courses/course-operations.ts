@@ -12,6 +12,8 @@ export type CourseCandidate = {
   schoolId: string;
   term: string;
   currentTerm: string;
+  /** 管理员开放的下学期；没有时为 null 或不传。 */
+  nextTerm?: string | null;
 };
 
 export type JoinedCourseAccess = {
@@ -47,7 +49,7 @@ export function createCourseOperations(
       if (
         !course ||
         course.schoolId !== member.schoolId ||
-        course.term !== course.currentTerm
+        (course.term !== course.currentTerm && course.term !== course.nextTerm)
       ) {
         return { status: "not_available" } as const;
       }

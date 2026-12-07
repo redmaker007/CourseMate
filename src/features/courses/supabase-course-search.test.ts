@@ -82,7 +82,7 @@ describe("createSupabaseCourseSearch", () => {
       ...rowsFor("umich", "EECS", 30),
     ]);
 
-    const result = await createSupabaseCourseSearch(client, "2026-fall").searchCourses("umich", "cs");
+    const result = await createSupabaseCourseSearch(client, { current: "2026-fall", next: null }).searchCourses("umich", "cs");
 
     expect(likeQueries.sort()).toEqual(["CS%", "EECS%"]);
     expect(result).toHaveLength(50);

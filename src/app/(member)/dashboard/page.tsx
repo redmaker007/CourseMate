@@ -5,10 +5,13 @@ import { getPlatformRole } from "@/features/admin/queries";
 import { getEnabledSchools } from "@/features/auth/queries";
 import { getCurrentMember, type CurrentMember } from "@/features/auth/session";
 import { CourseSearch } from "@/features/courses/components/course-search";
+import { resolveSearchTerm } from "@/features/courses/course-service";
 import {
   getDashboardCourses,
+  getOpenTerms,
   searchAvailableCourses,
 } from "@/features/courses/queries";
+import { formatTerm } from "@/features/courses/term-label";
 import { signOutAndReturnToLoginAction } from "@/features/dashboard/actions";
 import { CourseCard } from "@/features/dashboard/components/course-card";
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header";
@@ -30,20 +33,26 @@ async function loadSchoolName(schoolId: string) {
   }
 }
 
-async function loadCourseData(member: CurrentMember, courseQuery: string) {
+async function loadCourseData(
+  member: CurrentMember,
+  courseQuery: string,
+  courseTerm: string | undefined,
+) {
   try {
-    const [courses, searchResults] = await Promise.all([
+    const [courses, openTerms, searchResults] = await Promise.all([
       getDashboardCourses(member),
+      getOpenTerms(member),
       courseQuery
-        ? searchAvailableCourses(member, courseQuery)
+        ? searchAvailableCourses(member, courseQuery, courseTerm)
         : Promise.resolve([]),
     ]);
-    return { courses, searchResults, unavailable: false };
+    return { courses, openTerms, searchResults, unavailable: false };
   } catch {
     return {
       courses: { current: [], archived: [] } as Awaited<
         ReturnType<typeof getDashboardCourses>
       >,
+      openTerms: null,
       searchResults: [] as Awaited<ReturnType<typeof searchAvailableCourses>>,
       unavailable: true,
     };
@@ -60,8 +69,9 @@ export default async function DashboardPage({
   if (!member) redirect("/login");
   if (!member.onboardingComplete) redirect("/onboarding/profile");
 
-  const { signout, q, courseAction } = await searchParams;
+  const { signout, q, term, courseAction } = await searchParams;
   const courseQuery = typeof q === "string" ? q.trim() : "";
+  const courseTerm = typeof term === "string" ? term : undefined;
 
   // 三路数据互不依赖，同时发出：总耗时取决于最慢的一路，而不是三路相加。
   // 各路自己处理失败并给出降级值，一路失败不会拖垮整页。
@@ -70,12 +80,15 @@ export default async function DashboardPage({
   const [
     platformRole,
     schoolName,
-    { courses, searchResults, unavailable: courseDataUnavailable },
+    { courses, openTerms, searchResults, unavailable: courseDataUnavailable },
   ] = await Promise.all([
     getPlatformRole(),
     loadSchoolName(member.schoolId),
-    loadCourseData(member, courseQuery),
+    loadCourseData(member, courseQuery, courseTerm),
   ]);
+  // 未归档的课分两组：本学期，以及提前加入的下学期（ADR-0014）。
+  const thisTerm = courses.current.filter((course) => !course.upcoming);
+  const nextTerm = courses.current.filter((course) => course.upcoming);
 
   return (
     <div className="page-enter flex min-h-full shrink-0 flex-col bg-canvas md:h-full">
@@ -90,7 +103,12 @@ export default async function DashboardPage({
       <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
         {/* 左侧搜课面板；手机端排在课程上方 */}
         <aside className="border-b border-line bg-panel md:w-[clamp(300px,28vw,380px)] md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r">
-          <CourseSearch query={courseQuery} results={searchResults} />
+          <CourseSearch
+            openTerms={openTerms}
+            query={courseQuery}
+            results={searchResults}
+            selectedTerm={openTerms ? resolveSearchTerm(openTerms, courseTerm) : null}
+          />
         </aside>
 
         <main className="flex-1 space-y-6 px-4 py-5 md:overflow-y-auto md:px-6">
@@ -113,13 +131,13 @@ export default async function DashboardPage({
           ) : null}
 
           <Section
-            badge={`${courses.current.length} 门`}
+            badge={`${thisTerm.length} 门`}
             description="加入课程后会自动进入对应的课程群。"
             title="本学期课程"
           >
-            {courses.current.length ? (
+            {thisTerm.length ? (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {courses.current.map((course, index) => (
+                {thisTerm.map((course, index) => (
                   <CourseCard colorIndex={index} course={course} key={course.id} />
                 ))}
               </ul>
@@ -131,6 +149,20 @@ export default async function DashboardPage({
               </p>
             )}
           </Section>
+
+          {nextTerm.length ? (
+            <Section
+              badge={`${nextTerm.length} 门`}
+              description="提前加入的下学期课程，群聊现在就可以用。"
+              title={`下学期课程${openTerms?.next ? ` · ${formatTerm(openTerms.next)}` : ""}`}
+            >
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {nextTerm.map((course, index) => (
+                  <CourseCard colorIndex={thisTerm.length + index} course={course} key={course.id} />
+                ))}
+              </ul>
+            </Section>
+          ) : null}
 
           {courses.archived.length ? (
             <Section

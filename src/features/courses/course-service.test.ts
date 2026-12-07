@@ -50,6 +50,13 @@ const COURSES: CourseCatalogEntry[] = [
     term: "2025-fall",
   },
   {
+    id: "course-next-term",
+    schoolId: "uw-madison",
+    code: "STAT 301",
+    title: "Introduction to Statistics",
+    term: "2027-spring",
+  },
+  {
     id: "course-other-school",
     schoolId: "umich",
     code: "CS 540",
@@ -60,8 +67,9 @@ const COURSES: CourseCatalogEntry[] = [
 
 function createCatalog(): CourseDataAdapter {
   return {
-    async getCurrentTerm(schoolId) {
-      return schoolId === "uw-madison" || schoolId === "umich" ? "2026-fall" : null;
+    async getOpenTerms(schoolId) {
+      if (schoolId === "uw-madison") return { current: "2026-fall", next: "2027-spring" };
+      return schoolId === "umich" ? { current: "2026-fall", next: null } : null;
     },
     async listCatalogCourses({ schoolId, term }) {
       return COURSES.filter(
@@ -112,7 +120,7 @@ describe("CourseService.searchCourses", () => {
       }));
     const catalog = [...make("CS&D", 43), ...make("CSCS", 17), ...make("COMP SCI", 83)];
     const service = createCourseService({
-      getCurrentTerm: async () => "2026-fall",
+      getOpenTerms: async () => ({ current: "2026-fall", next: null }),
       listCatalogCourses: async () => catalog,
     });
 
@@ -200,7 +208,7 @@ describe("CourseService.searchCourses", () => {
       term: "2026-fall",
     }));
     const service = createCourseService({
-      getCurrentTerm: async () => "2026-fall",
+      getOpenTerms: async () => ({ current: "2026-fall", next: null }),
       listCatalogCourses: async () => many,
     });
 
@@ -216,5 +224,21 @@ describe("CourseService.searchCourses", () => {
 
     expect(result.map((course) => course.id)).toEqual(["course-stat-301"]);
     expect(result[0].matchKind).toBe("title_similar");
+  });
+
+  it("可以搜管理员开放的下学期；没开放或不认识的学期一律按当前学期", async () => {
+    const service = createCourseService(createCatalog());
+    const current = await service.searchCourses("uw-madison", "STAT 301");
+    expect(current.map((course) => course.term)).toEqual(["2026-fall"]);
+
+    const next = await service.searchCourses("uw-madison", "STAT 301", "2027-spring");
+    expect(next.map((course) => course.id)).toEqual(["course-next-term"]);
+
+    for (const term of ["2025-fall", "2099-fall", ""]) {
+      const fallback = await service.searchCourses("uw-madison", "STAT 301", term);
+      expect(fallback.map((course) => course.term), term).toEqual(["2026-fall"]);
+    }
+    // 密歇根没开放下学期：传了下学期也按当前学期。
+    expect(await service.searchCourses("umich", "STAT 301", "2027-spring")).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { Check, Search } from "lucide-react";
 import Link from "next/link";
 
 import { joinCourseAction } from "../actions";
+import type { OpenTerms } from "../course-service";
 import type { CourseSearchItem } from "../queries";
 import { formatTerm } from "../term-label";
 
@@ -16,14 +17,23 @@ const MATCH_LABELS = {
 export function CourseSearch({
   query,
   results,
+  openTerms = null,
+  selectedTerm = null,
 }: {
   query: string;
   results: CourseSearchItem[];
+  /** 管理员开放了下学期时，搜索框下多一个学期选择（ADR-0014）。 */
+  openTerms?: OpenTerms | null;
+  selectedTerm?: string | null;
 }) {
+  const termChoices = openTerms?.next ? [openTerms.current, openTerms.next] : [];
   return (
     <section className="flex flex-col gap-3 p-3">
       <h2 className="sr-only">搜索课程</h2>
       <form className="flex gap-2" method="get">
+        {termChoices.length && selectedTerm ? (
+          <input name="term" type="hidden" value={selectedTerm} />
+        ) : null}
         <label className="sr-only" htmlFor="course-query">
           课程代码或名称
         </label>
@@ -50,6 +60,32 @@ export function CourseSearch({
           搜索
         </button>
       </form>
+
+      {termChoices.length ? (
+        // 不用 JS：选学期即重新提交同一个 GET 表单，保留已输入的关键词。
+        <nav aria-label="选择学期" className="flex gap-1.5">
+          {termChoices.map((term, index) => {
+            const selected = term === selectedTerm;
+            const params = new URLSearchParams({ ...(query ? { q: query } : {}), term });
+            return (
+              <Link
+                aria-current={selected ? "true" : undefined}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  selected
+                    ? "bg-brand text-white"
+                    : "bg-card text-muted ring-1 ring-line hover:text-ink"
+                }`}
+                href={`?${params.toString()}`}
+                key={term}
+                replace
+                scroll={false}
+              >
+                {index === 0 ? "本学期" : "下学期"} · {formatTerm(term)}
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
 
       {query ? (
         <ul className="flex flex-col gap-2">

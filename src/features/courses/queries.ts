@@ -13,9 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 import {
   type CourseCatalogEntry,
   type CourseSearchResult,
+  type OpenTerms,
 } from "./course-service";
 import type { SyncedCourseMessage } from "./message-sync";
-import { createSupabaseCourseSearch } from "./supabase-course-search";
+import { createSupabaseCourseSearch, getSupabaseOpenTerms } from "./supabase-course-search";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -23,6 +24,8 @@ export type CourseListItem = CourseCatalogEntry & {
   conversationId: string;
   archived: boolean;
   memberCount: number;
+  /** 属于管理员开放的下学期、尚未开始（202612060001）。未归档的课里只有它和本学期两种。 */
+  upcoming?: boolean;
 };
 
 export type CourseSearchItem = CourseSearchResult & {
@@ -70,13 +73,18 @@ function catalogEntry(row: {
   };
 }
 
+/** 本校开放加入的学期（当前学期与下学期），学校没设学期时为 null。 */
+export const getOpenTerms = cache(async (member: CurrentMember): Promise<OpenTerms | null> =>
+  getSupabaseOpenTerms(await createClient(), member.schoolId));
+
 export async function searchAvailableCourses(
   member: CurrentMember,
   query: string,
+  term?: string,
 ): Promise<CourseSearchItem[]> {
   const supabase = await createClient();
-  const service = createSupabaseCourseSearch(supabase);
-  const matches = await service.searchCourses(member.schoolId, query);
+  const service = createSupabaseCourseSearch(supabase, await getOpenTerms(member));
+  const matches = await service.searchCourses(member.schoolId, query, term);
   if (matches.length === 0) return [];
 
   const ids = matches.map((course) => course.id);
@@ -123,6 +131,7 @@ async function loadDashboardCourses(
     conversationId: row.conversation_id,
     archived: row.archived,
     memberCount: row.member_count,
+    upcoming: row.upcoming === true,
   }));
   all.sort((left, right) => left.code.localeCompare(right.code));
   return {

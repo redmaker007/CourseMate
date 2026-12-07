@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 
-import { createCourseService, type CourseCatalogEntry } from "./course-service";
+import { createCourseService, type CourseCatalogEntry, type OpenTerms } from "./course-service";
 
 /** 每类候选最多取多少行；排序和截断到 50 条由课程服务完成。 */
 const CANDIDATE_LIMIT = 100;
@@ -18,19 +18,21 @@ export function escapeLikePattern(value: string) {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
-export async function getSupabaseCurrentTerm(supabase: SupabaseClient<Database>, schoolId: string) {
+/** 本校开放加入的学期；学校没设学期时为 null。 */
+export async function getSupabaseOpenTerms(supabase: SupabaseClient<Database>, schoolId: string): Promise<OpenTerms | null> {
   const { data, error } = await supabase.from("school_term_settings")
-    .select("current_term").eq("school_id", schoolId).maybeSingle();
+    .select("current_term, next_term").eq("school_id", schoolId).maybeSingle();
   if (error) throw error;
-  return data?.current_term ?? null;
+  return data ? { current: data.current_term, next: data.next_term ?? null } : null;
 }
 
-export function createSupabaseCourseSearch(supabase: SupabaseClient<Database>, currentTerm?: string | null) {
+/** 调用方已经读过开放学期时可以传进来，省一次查询。 */
+export function createSupabaseCourseSearch(supabase: SupabaseClient<Database>, openTerms?: OpenTerms | null) {
   const scoped = (schoolId: string, term: string) => supabase.from("courses")
     .select("id, school_id, code, title, term").eq("school_id", schoolId).eq("term", term);
 
   return createCourseService({
-    getCurrentTerm: schoolId => currentTerm === undefined ? getSupabaseCurrentTerm(supabase, schoolId) : Promise.resolve(currentTerm),
+    getOpenTerms: schoolId => openTerms === undefined ? getSupabaseOpenTerms(supabase, schoolId) : Promise.resolve(openTerms),
 
     async findCandidateCourses({ schoolId, term, codePrefixes, titleTerm }) {
       // 每个课号前缀单独查、各取 CANDIDATE_LIMIT 行：合在一个 or 里按课号排序截断时，
