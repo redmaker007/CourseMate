@@ -22,6 +22,7 @@ vi.mock("@/features/admin/actions", () => ({
   saveCatalogCourseAction: vi.fn(),
   saveSchoolAction: vi.fn(),
   setCurrentTermAction: vi.fn(),
+  setNextTermAction: vi.fn(),
   setSchoolEnabledAction: vi.fn(),
 }));
 // 表单按提交按钮的文字命名，方便断言某个表单在不在
@@ -48,6 +49,7 @@ const OVERVIEW = {
       nameEn: "University of Wisconsin–Madison",
       enabled: true,
       currentTerm: "2026-fall",
+      nextTerm: null,
       domains: ["wisc.edu"],
       catalogCount: 10,
       currentCourseCount: 10,

@@ -135,3 +135,12 @@ courseId 是 `courses.id` UUID，不是无学期的 `course_catalog.id`。school
 最终实际检查顺序：npm test（102 文件／695 项通过）→ npm run build → npm run lint → npm run typecheck，均通过。本地生产构建 HTTP 检查 7 项通过：五个课程入口均要求 Bearer，伪造 Cookie 不放行，DELETE courses 返回 JSON 405，未实现课程消息路径 JSON 404；均 no-store、不设置 Cookie。
 
 本票仅完成轻量自检，整阶段双轴 review 随阶段 2 后续 Tickets 完成后执行。没有部署移动 API，没有在远程测试库使用真实成员加退课，没有执行 PostgreSQL 多连接竞态或 iPhone 原生缓存验收；不把本地模拟并发结果写成远程竞态通过。Ticket 1 延期测试继续保留。
+
+## 2026-12-06 补充：下学期（ADR-0014）
+
+管理员可以为学校开放一个下学期，开放后学生能提前加入下学期的课程。以下都是新增字段或参数，旧 App 不改也能用，只是只能看到和加入当前学期：
+
+- `GET courses/search` 新增可选参数 `term`，必须等于 `currentTerm` 或 `nextTerm`，不传按当前学期；传了其他学期返回 `400 invalid_request`。
+- 搜索、列表、详情响应新增 `nextTerm`（`string | null`）。没开放下学期时为 `null`，客户端不显示学期选择。
+- 列表 `GET courses` 的每门课、详情的 `course` 新增 `upcoming: boolean`：已加入（或可加入）的下学期课程、尚未归档。`scope=current` 同时包含本学期和下学期的课，客户端按 `upcoming` 分组显示。
+- 下学期的课 `canJoin` / `canLeave` 与本学期规则相同；关闭下学期后这些课变为 `archived: true`。

@@ -193,4 +193,24 @@ describe("CourseOperations", () => {
     ).resolves.toEqual({ status: "invalid" });
     expect(sendMessage).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["the open next term", "2027-spring", "2027-spring", "joined"],
+    ["a later term than the next term", "2027-fall", "2027-spring", "not_available"],
+    ["a future term when no next term is open", "2027-spring", null, "not_available"],
+  ] as const)("joining %s", async (_label, term, nextTerm, status) => {
+    const joinOwnCourse = vi.fn().mockResolvedValue(undefined);
+    const operations = createCourseOperations({
+      getCurrentMember: async () => ({ userId: "member-1", schoolId: "uw-madison", onboardingComplete: true }),
+      getCourseCandidate: async () => ({ id: "course-1", schoolId: "uw-madison", term, currentTerm: "2026-fall", nextTerm }),
+      getJoinedCourse: vi.fn(),
+      joinOwnCourse,
+      leaveOwnCourse: vi.fn(),
+      sendMessage: vi.fn(),
+    });
+
+    await expect(operations.joinCourse("course-1")).resolves.toEqual({ status });
+    expect(joinOwnCourse).toHaveBeenCalledTimes(status === "joined" ? 1 : 0);
+  });
 });
+

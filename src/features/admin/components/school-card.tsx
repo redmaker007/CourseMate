@@ -2,6 +2,7 @@ import {
   addDomainAction,
   removeDomainAction,
   setCurrentTermAction,
+  setNextTermAction,
   setSchoolEnabledAction,
 } from "../actions";
 import type { AdminSchool } from "../queries";
@@ -67,6 +68,27 @@ export function SchoolCard({ school, owner }: SchoolCardProps) {
               name="confirmation"
               placeholder="2027-spring"
               required
+            />
+          </AdminForm>
+
+          <h4 className="pt-3 text-sm font-medium text-ink">
+            下学期：{school.nextTerm ?? "未开放"}
+          </h4>
+          <p className="text-xs leading-5 text-muted">
+            开放后学生搜课时可以选下学期、提前加入课程群；必须晚于当前学期。
+            留空提交即关闭，已加入的下学期群会归档，重新开放后恢复。切换到这个学期时会自动收回。
+          </p>
+          <AdminForm
+            action={setNextTermAction}
+            pendingLabel="正在保存…"
+            submitLabel={school.nextTerm ? "修改或关闭下学期" : "开放下学期"}
+          >
+            <input name="schoolId" type="hidden" value={school.id} />
+            <TextField
+              defaultValue={school.nextTerm ?? ""}
+              label="下学期（留空关闭）"
+              name="term"
+              placeholder="2027-spring"
             />
           </AdminForm>
         </div>

@@ -19,12 +19,20 @@ export type CourseSearchResult = CourseCatalogEntry & {
   matchKind: CourseMatchKind;
 };
 
+/** 学校开放加入的学期：当前学期，以及管理员开放的下学期（可能没有）。见 ADR-0014。 */
+export type OpenTerms = { current: string; next: string | null };
+
+/** 学生要搜的学期：只能是开放学期之一，其他值（包括没传）一律按当前学期。 */
+export function resolveSearchTerm(terms: OpenTerms, requested?: string | null) {
+  return requested && terms.next && requested === terms.next ? terms.next : terms.current;
+}
+
 /** 一次搜索最多返回的课程数。大学课表上万门，「A」这种前缀不能整份列出来。 */
 export const SEARCH_RESULT_LIMIT = 50;
 
 export interface CourseDataAdapter {
-  getCurrentTerm(schoolId: string): Promise<string | null>;
-  /** 当前学期的整份课表。只在直接匹配不到、需要做近似名称匹配时才读。 */
+  getOpenTerms(schoolId: string): Promise<OpenTerms | null>;
+  /** 所搜学期的整份课表。只在直接匹配不到、需要做近似名称匹配时才读。 */
   listCatalogCourses(scope: {
     schoolId: string;
     term: string;
@@ -164,19 +172,20 @@ function rank(
 
 export function createCourseService(data: CourseDataAdapter) {
   return {
-    async searchCourses(schoolId: string, query: string) {
+    async searchCourses(schoolId: string, query: string, requestedTerm?: string | null) {
       const normalizedQuery = query.trim();
       if (!normalizedQuery) return [];
 
-      const currentTerm = await data.getCurrentTerm(schoolId);
-      if (!currentTerm) return [];
+      const openTerms = await data.getOpenTerms(schoolId);
+      if (!openTerms) return [];
+      const term = resolveSearchTerm(openTerms, requestedTerm);
 
       const plan = planSearch(schoolId, normalizedQuery);
 
       if (data.findCandidateCourses) {
         const candidates = await data.findCandidateCourses({
           schoolId,
-          term: currentTerm,
+          term,
           codePrefixes: [plan.queryCode, ...plan.aliasCodes].filter(Boolean),
           titleTerm: plan.queryTitle,
         });
@@ -185,10 +194,7 @@ export function createCourseService(data: CourseDataAdapter) {
       }
 
       // 直接匹配不到（多半是拼错了课名）时才读整份课表做近似匹配。
-      const courses = await data.listCatalogCourses({
-        schoolId,
-        term: currentTerm,
-      });
+      const courses = await data.listCatalogCourses({ schoolId, term });
       return rank(courses, plan, { allowSimilar: true });
     },
   };
