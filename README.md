@@ -10,6 +10,7 @@
 - 开发或排障：[任务与代码索引](docs/README.md)；按任务选择文档，不需要通读所有交接。
 - 找“操作手册”：见下方六个入口。
 - 协作规则：[CONTRIBUTING.md](CONTRIBUTING.md)；业务术语：[CONTEXT.md](CONTEXT.md)。
+- iPhone 客户端：[Expo 工程与内测签名说明](apps/ios/README.md)。在 `apps/ios` 单独安装依赖和运行检查。
 
 ## 操作手册
 

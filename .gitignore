@@ -25,6 +25,13 @@
 .DS_Store
 *.pem
 
+# iOS 签名文件和安装包
+*.p8
+*.p12
+*.mobileprovision
+*.ipa
+credentials.json
+
 # debug
 npm-debug.log*
 yarn-debug.log*
