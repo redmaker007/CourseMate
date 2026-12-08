@@ -4,14 +4,15 @@
 
 缩写表没有数据科学：密歇根学科代码是 `DATASCI`（生产 17 门），没有以 DS 开头的课号，搜 `ds` 只剩课名里碰巧含 ds 的结果（Threads、SolidStruct…）。新增缩写 ds / datasci / data science → 密歇根 `DATASCI`；UW–Madison（33 门）和 MSU（32 门）的 `DS` 是另一个学科，按原文搜，不加映射。本次 `npm test` 130 文件／938 项 → build → lint → typecheck 通过。合并后需重新发布前端（App 共用该接口，不用重新打包），未在生产走查。
 
-## 2026-12-05：初始禁词表已入库；内容过滤补上繁体（待合并、待应用）
+## 2026-12-05：初始禁词表已入库；内容过滤补上繁体（已合并并应用到生产）
 
 - **词表**：用户已在生产 SQL Editor 填入 81 个词（辱骂、色情、仇恨、威胁、自残煽动等类别，用户确认认可），词本身不进仓库。11-28 条目里“过滤还没有实际作用”自此不再成立；之后还会继续加词。
 - **繁体**：原规范化只做全角、大小写和零宽字符，简体词拦不住繁体或简繁混写。用户选方案 B：迁移 `202612050001_content_filter_traditional_to_simplified.sql` 在规范化第一步逐字繁转简（2,476 字，由 Windows 系统繁简转换生成，另补 後/於/麼/麽/裏），用 jsonb 查表；已有词改写为简体，转换后重复的只留最早一条。词表以后只需写简体，见[词表手册](runbooks/content-filter.md)。
 - **性能**（本地 PGlite）：2,000 字消息每次检查约 2.3ms → 3.8ms；最初用 `translate` 实现约 46ms，已弃用。
 - **测试**：新增 `content-filter-traditional.test.ts`（先跑到上一条迁移造简繁词，再应用本迁移）。
 - 12-05 用户确认：Madison 搜「cs」修复（下一条）在生产可用；App 私信修复迁移 `202612030001` 已在生产，私信测试正常。
-- **未合并、未应用到生产**。网页和 App 不需要重新发布。
+- 12-05 经用户同意合并 PR #86（`main` `3065f30`）；dry run 确认只有这一条待推，`supabase db push --linked --yes` 应用到生产（`CourseMate-east`）。网页和 App 不需要重新发布。
+- **生产只读核对**：迁移历史最新 `202612050001`；`content_filter_to_simplified` 存在，`content_filter_normalize` 已调用它；anon／authenticated 都不能执行这两个函数；词表共 84 个词，查不到常见繁体字（已全部存成简体）。只读角色不能调用判定函数，所以**没有在生产实际验证拦截**，待用户用测试账号发一条繁体禁词确认。
 
 ## 2026-12-04：UW–Madison 搜「cs」仍搜不到 Computer Science（12-05 已合并并发布）
 
@@ -21,12 +22,12 @@ PR #65 的缩写表本身没错（`uw-madison` → `COMP SCI`，生产学科代�
 - 测试：按生产数量复现的课程服务测试 + 新增 Supabase 适配器测试。本次 `npm test` 130 文件／937 项 → build → lint → typecheck 通过；未在生产网站走查。
 - 12-05 经用户同意合并 PR #83（`main` `654ec6d`），从全新克隆的 `main` 用 CLI 发布生产（`dpl_NrEnhnyL6ErNegeaXcxQrwgXLftD`，`course-mate-three.vercel.app` 已指向该部署，函数区域 `cle1`）。网页与 App 接口共用该搜索服务，App 不用重新打包。**未验证**：还没有登录后在生产搜索走查。
 
-## 2026-12-03：App 私信打不开（手机接口读不到私聊已读位置）
+## 2026-12-03：App 私信打不开（手机接口读不到私聊已读位置，已修复并应用）
 
 12-02 首个 iOS 内测（TestFlight，连生产）发现：课程群聊正常，打开任何私信都提示无法使用。生产请求日志显示 `GET /api/mobile/v1/conversations/<私聊 id>` 一律 404；Supabase 接口日志显示后端读完 `conversation_members` 就返回，没有调用 `get_direct_conversation_view`。原因：`conversation_members` 只有课程群读取策略（`202609100001`），手机接口 `readMobileConversationState` 以成员身份直接读自己的已读 / 清除位置，私聊里读不到，按“不是成员”返回 404。网页私聊走 security definer 函数，不受影响；手机接口测试用的是模拟数据库，所以没测出来。不是搬库遗漏（11-30 结构比对一致）。
 
 - 迁移 `202612030001_direct_conversation_member_self_read.sql`：私聊成员只能读自己那一行，仍要求能访问该私聊（已完成引导、未停用、是成员）；读不到对方的已读位置。完整迁移链 + 真实 RLS 测试；去掉该迁移时测试全部失败。
-- **待用户同意后应用到生产**；网页和 App 都不需要重新发布。
+- 12-03 经用户同意合并（PR #78）并应用到生产 `CourseMate-east`；应用后只读跑 `scripts/schema-drift-check.mjs`，输出“结构一致”（1,319 个对象）。网页和 App 都不需要重新发布。
 
 ## 2026-11-30：生产库与迁移链整库结构比对（差异已修复，12-01 复查一致）
 
