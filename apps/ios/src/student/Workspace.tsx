@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import type { Auth } from '../auth/session';
 import type { Member, MobileApi } from '../auth/api';
 import { AccountDeletion, AccountSettings, EditProfile, MeHome, PasswordSettings } from '../auth/Account';
+import { FadeIn } from '../motion';
 import { theme } from '../ui';
 import { studentRequest } from './api';
 import { Chat } from './Chat';
@@ -87,18 +88,19 @@ export function Workspace({ api, auth, busy, member, threads }: {
   const reportModal = reportTarget
     ? <ReportModal target={reportTarget} report={submitReport} priorReceipt={receipts[reportKey(reportTarget)]}
       close={() => setReportTarget(null)} /> : null;
-  const withReport = (view: ReactNode) => <>{view}{reportModal}</>;
+  const withReport = (key: string, view: ReactNode) => <><FadeIn key={key}>{view}</FadeIn>{reportModal}</>;
+  const page = (key: string, view: ReactNode) => <FadeIn key={key}>{view}</FadeIn>;
 
   // 全屏页面：好友资料、聊天、账号二级页、消息二级页。好友资料可以从聊天里打开，所以排在聊天前面。
-  if (profileId) return withReport(<FriendDetail key={profileId} id={profileId} api={clients.friends} openChat={openChat}
+  if (profileId) return withReport('profile:' + profileId, <FriendDetail key={profileId} id={profileId} api={clients.friends} openChat={openChat}
     openReport={setReportTarget} close={() => setProfileId(null)} />);
-  if (chat) return withReport(<Chat key={chat.id} thread={chat.thread} title={chat.title} subtitle={chat.subtitle} userId={userId}
+  if (chat) return withReport('chat:' + chat.id, <Chat key={chat.id} thread={chat.thread} title={chat.title} subtitle={chat.subtitle} userId={userId}
     openReport={setReportTarget} openProfile={chat.memberId ? () => setProfileId(chat.memberId ?? null) : undefined}
     close={() => { setChat(null); unread.refresh(); }} />);
-  if (account === 'edit') return <EditProfile api={api} auth={auth} busy={busy} close={() => setAccount(null)} />;
-  if (account === 'password') return <PasswordSettings api={api} auth={auth} busy={busy} close={() => setAccount(null)} />;
-  if (account === 'delete') return <AccountDeletion auth={auth} busy={busy} close={() => setAccount(null)} />;
-  if (friendPage) return withReport(<FriendsPage key={friendPage} api={clients.friends} chat={clients.chat} page={friendPage}
+  if (account === 'edit') return page('edit', <EditProfile api={api} auth={auth} busy={busy} close={() => setAccount(null)} />);
+  if (account === 'password') return page('password', <PasswordSettings api={api} auth={auth} busy={busy} close={() => setAccount(null)} />);
+  if (account === 'delete') return page('delete', <AccountDeletion auth={auth} busy={busy} close={() => setAccount(null)} />);
+  if (friendPage) return withReport('friends:' + friendPage, <FriendsPage key={friendPage} api={clients.friends} chat={clients.chat} page={friendPage}
     openChat={openChat} openReport={setReportTarget} close={() => { setFriendPage(null); unread.refresh(); }} />);
 
   const courseIndex = joined.items.findIndex(item => item.id === courseId);

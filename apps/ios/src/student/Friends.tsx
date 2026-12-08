@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { MobileApiError } from '../auth/api';
-import { Action, Avatar, Badge, Field, Header, Notice, Page, Row, Section, Segments } from '../ui';
+import { Action, Avatar, Badge, Field, Header, Notice, Page, Row, Section, Segments, SkeletonRows } from '../ui';
 import { messageFor } from './api';
 import type { ChatApi, DirectSummary } from './chat-api';
 import type { OpenChat } from './Courses';
@@ -55,6 +55,7 @@ function Pages({ list, empty = '暂时没有记录。' }: {
 }) {
   return <>
     {list.error ? <Notice error>{list.error}</Notice> : null}
+    {list.busy && !list.items.length ? <SkeletonRows avatar count={3} /> : null}
     {!list.busy && !list.error && !list.items.length ? <Notice>{empty}</Notice> : null}
     {list.hasMore ? <Action label="加载更多" secondary disabled={list.busy} onPress={list.more} /> : null}
     <Action label={list.busy ? '正在读取…' : '刷新列表'} secondary disabled={list.busy} onPress={() => { void list.reload(); }} />

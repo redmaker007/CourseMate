@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Action, IconButton, Loading, Notice, Page, Row, Section, Segments, theme } from '../ui';
+import { Action, IconButton, Loading, Notice, Page, Row, Section, Segments, SkeletonRows, theme } from '../ui';
 import { messageFor } from './api';
 import type { CourseDetail, CoursesApi } from './courses-api';
 import { courseColor } from './course-style';
@@ -24,7 +24,7 @@ function CourseRows({ list, colorOf, select, empty }: {
 }) {
   return <>
     {list.error ? <Notice error>{list.error}</Notice> : null}
-    {list.busy && !list.items.length ? <Loading /> : null}
+    {list.busy && !list.items.length ? <SkeletonRows /> : null}
     {!list.busy && !list.error && !list.items.length ? <Notice>{empty}</Notice> : null}
     {list.items.map(course => <Row key={course.id} label={course.code + ' ' + course.title} onPress={() => select(course.id)}
       leading={<Dot color={colorOf(course.id)} />} title={course.code + '  ' + course.title}

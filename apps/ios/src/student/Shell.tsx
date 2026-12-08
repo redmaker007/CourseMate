@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FadeIn, useToggle } from '../motion';
 import { Badge, theme } from '../ui';
 import { courseColor, shortCourseCode } from './course-style';
 
@@ -15,12 +16,19 @@ function RailIcon({ label, selected, unread, background, ink, onPress, children,
   label: string; selected?: boolean; unread?: boolean; background: string; ink: string; onPress: () => void;
   children: ReactNode; dashed?: boolean;
 }) {
+  // 选中时圆形变圆角方形、左侧指示条拉长，与网页课程栏的 150ms 过渡一致。
+  const shape = useToggle(!!selected);
+  const pill = useToggle(!!(selected || unread));
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!selected }}
     onPress={onPress} style={styles.railSlot}>
-    {selected || unread ? <View style={[styles.pill, selected ? styles.pillSelected : styles.pillUnread]} /> : null}
-    <View style={[styles.railIcon, { backgroundColor: background, borderRadius: selected ? 16 : 24 }, dashed && styles.dashed]}>
+    <Animated.View style={[styles.pill, {
+      height: shape.interpolate({ inputRange: [0, 1], outputRange: [unread ? 8 : 0, 36] }),
+      opacity: pill,
+    }]} />
+    <Animated.View style={[styles.railIcon, { backgroundColor: background,
+      borderRadius: shape.interpolate({ inputRange: [0, 1], outputRange: [24, 16] }) }, dashed && styles.dashed]}>
       {typeof children === 'string' ? <Text style={[styles.railText, { color: ink }]}>{children}</Text> : children}
-    </View>
+    </Animated.View>
   </Pressable>;
 }
 
@@ -54,7 +62,7 @@ export function Shell({ tab, courseId, courses, unread, children, openTab, openC
           <Text style={[styles.railText, styles.plus]}>+</Text>
         </RailIcon>
       </ScrollView>
-      <View style={styles.panel}>{children}</View>
+      <View style={styles.panel}><FadeIn key={tab + ':' + (courseId ?? '')}>{children}</FadeIn></View>
     </View>
     <View accessibilityRole="tablist" style={[styles.tabBar, { paddingBottom: Math.max(8, insets.bottom) }]}>
       {(Object.keys(tabs) as Tab[]).map(item => {
@@ -83,8 +91,6 @@ const styles = StyleSheet.create({
   plus: { color: '#34d399', fontSize: 24, lineHeight: 26, fontWeight: '500' },
   railBadge: { position: 'absolute', right: -6, bottom: -6, borderRadius: 13, borderWidth: 3, borderColor: theme.rail },
   pill: { position: 'absolute', left: 0, width: 4, borderTopRightRadius: 4, borderBottomRightRadius: 4, backgroundColor: theme.ink },
-  pillSelected: { height: 36 },
-  pillUnread: { height: 8 },
   divider: { width: 32, height: 2, borderRadius: 1, backgroundColor: theme.lineStrong },
   panel: { flex: 1, minWidth: 0, backgroundColor: theme.panel, borderTopLeftRadius: 16, overflow: 'hidden' },
   tabBar: { flexDirection: 'row', paddingTop: 8, paddingHorizontal: 12, backgroundColor: theme.rail, borderTopWidth: 1, borderTopColor: '#23252a' },

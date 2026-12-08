@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { usePulse } from './motion';
 
 // 深色取值与网页版 globals.css 一致，见 docs/design/ios/README.md 的“设计变量”。
 export const theme = {
@@ -150,6 +152,20 @@ export function Notice({ children, error, selectable }: { children: ReactNode; e
     style={error ? styles.error : styles.muted}>{children}</Text>;
 }
 
+/** 列表首次读取时的占位行，代替转圈，避免内容出现时整页跳动。 */
+export function SkeletonRows({ count = 4, avatar }: { count?: number; avatar?: boolean }) {
+  const opacity = usePulse();
+  return <Animated.View accessible accessibilityLabel="正在读取" style={[styles.pageBody, { opacity }]}>
+    {Array.from({ length: count }, (_, index) => <View key={index} style={[styles.row, styles.rowCard]}>
+      {avatar ? <View style={[styles.skeleton, styles.skeletonAvatar]} /> : <View style={[styles.skeleton, styles.skeletonDot]} />}
+      <View style={styles.rowText}>
+        <View style={[styles.skeleton, styles.skeletonLine, { width: `${70 - (index % 3) * 12}%` }]} />
+        <View style={[styles.skeleton, styles.skeletonShort]} />
+      </View>
+    </View>)}
+  </Animated.View>;
+}
+
 export function Loading() {
   return <ActivityIndicator accessibilityLabel="正在读取" color={theme.link} />;
 }
@@ -203,4 +219,9 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: theme.raised },
   segmentText: { color: theme.muted, fontSize: 13, fontWeight: '700' },
   segmentTextOn: { color: theme.ink },
+  skeleton: { backgroundColor: theme.raised, borderRadius: 6 },
+  skeletonAvatar: { width: 32, height: 32, borderRadius: 16 },
+  skeletonDot: { width: 10, height: 10, borderRadius: 5 },
+  skeletonLine: { height: 14 },
+  skeletonShort: { height: 11, width: '40%', marginTop: 4 },
 });
