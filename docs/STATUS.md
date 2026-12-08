@@ -1,8 +1,17 @@
 # 当前状态
 
-## 2026-12-05：密歇根搜「ds」找不到 DATASCI（待合并）
+## 2026-12-05：密歇根搜「ds」找不到 DATASCI（12-08 已合并，待发布前端）
 
-缩写表没有数据科学：密歇根学科代码是 `DATASCI`（生产 17 门），没有以 DS 开头的课号，搜 `ds` 只剩课名里碰巧含 ds 的结果（Threads、SolidStruct…）。新增缩写 ds / datasci / data science → 密歇根 `DATASCI`；UW–Madison（33 门）和 MSU（32 门）的 `DS` 是另一个学科，按原文搜，不加映射。本次 `npm test` 130 文件／938 项 → build → lint → typecheck 通过；合并后需重新发布前端，未在生产走查。
+缩写表没有数据科学：密歇根学科代码是 `DATASCI`（生产 17 门），没有以 DS 开头的课号，搜 `ds` 只剩课名里碰巧含 ds 的结果（Threads、SolidStruct…）。新增缩写 ds / datasci / data science → 密歇根 `DATASCI`；UW–Madison（33 门）和 MSU（32 门）的 `DS` 是另一个学科，按原文搜，不加映射。本次 `npm test` 130 文件／938 项 → build → lint → typecheck 通过。合并后需重新发布前端（App 共用该接口，不用重新打包），未在生产走查。
+
+## 2026-12-05：初始禁词表已入库；内容过滤补上繁体（待合并、待应用）
+
+- **词表**：用户已在生产 SQL Editor 填入 81 个词（辱骂、色情、仇恨、威胁、自残煽动等类别，用户确认认可），词本身不进仓库。11-28 条目里“过滤还没有实际作用”自此不再成立；之后还会继续加词。
+- **繁体**：原规范化只做全角、大小写和零宽字符，简体词拦不住繁体或简繁混写。用户选方案 B：迁移 `202612050001_content_filter_traditional_to_simplified.sql` 在规范化第一步逐字繁转简（2,476 字，由 Windows 系统繁简转换生成，另补 後/於/麼/麽/裏），用 jsonb 查表；已有词改写为简体，转换后重复的只留最早一条。词表以后只需写简体，见[词表手册](runbooks/content-filter.md)。
+- **性能**（本地 PGlite）：2,000 字消息每次检查约 2.3ms → 3.8ms；最初用 `translate` 实现约 46ms，已弃用。
+- **测试**：新增 `content-filter-traditional.test.ts`（先跑到上一条迁移造简繁词，再应用本迁移）。
+- 12-05 用户确认：Madison 搜「cs」修复（下一条）在生产可用；App 私信修复迁移 `202612030001` 已在生产，私信测试正常。
+- **未合并、未应用到生产**。网页和 App 不需要重新发布。
 
 ## 2026-12-04：UW–Madison 搜「cs」仍搜不到 Computer Science（12-05 已合并并发布）
 
