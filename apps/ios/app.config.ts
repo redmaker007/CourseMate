@@ -9,7 +9,7 @@ const config: ExpoConfig = {
   version: '0.1.0',
   platforms: ['ios'],
   orientation: 'portrait',
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'dark',
   ios: {
     bundleIdentifier: production ? 'com.coursemate.ios' : 'com.coursemate.ios.development',
     supportsTablet: false,

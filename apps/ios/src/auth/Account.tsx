@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, StyleSheet } from 'react-native';
+import { Alert, Image, Linking, StyleSheet, Text, View } from 'react-native';
 
-import { Action, Field, Loading, Notice, Screen } from '../ui';
+import { Action, Avatar, Field, Header, Loading, Notice, Page, Row, Screen, Section, theme } from '../ui';
 import { MobileApiError, type CodeChallenge, type DeletionChallenge, type FieldErrors, type Member, type MobileApi, type OwnProfile, type ProfileDraft } from './api';
 import type { Auth } from './session';
 import { errorMessage } from './SignIn';
@@ -67,9 +67,7 @@ export function ProfileForm({ busy, initial = emptyProfile, onboarding, save }: 
   </>;
 }
 
-export function MyProfile({ api, auth, member, busy, close, openSettings }: {
-  api: MobileApi; auth: Auth; member: Member; busy: boolean; close: () => void; openSettings: () => void;
-}) {
+function useOwnProfile(api: MobileApi, auth: Auth) {
   const [profile, setProfile] = useState<OwnProfile | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -81,34 +79,73 @@ export function MyProfile({ api, auth, member, busy, close, openSettings }: {
     );
     return () => { active = false; };
   }, [api, auth, attempt]);
-  return <Screen title="我的">
-    <Action label="返回" secondary onPress={close} />
-    <Action label="设置" secondary onPress={openSettings} />
-    <Notice>{member.email}</Notice>
-    {profile?.avatarUrl?.startsWith('https://')
-      ? <Image source={{ uri: profile.avatarUrl }} accessibilityLabel="个人头像" style={styles.avatar} /> : null}
+  return { profile, error, retry: () => setAttempt(value => value + 1) };
+}
+
+const links = [['帮助与联系', '/support'], ['用户协议与社区规范', '/terms'], ['隐私政策', '/privacy']] as const;
+
+/** “我”标签：横幅头像、资料摘要、常用设置入口、退出与注销。 */
+export function MeHome({ api, auth, member, busy, editProfile, openPrivacy, openDeletion }: {
+  api: MobileApi; auth: Auth; member: Member; busy: boolean; editProfile: () => void; openPrivacy: () => void;
+  openDeletion: () => void;
+}) {
+  const { profile, error, retry } = useOwnProfile(api, auth);
+  const work = useAction(busy);
+  const name = profile?.displayName || member.email;
+  return <Page embedded header={null}>
+    <View style={styles.banner} />
+    <View style={styles.identity}>
+      <View style={styles.avatarRing}>
+        {profile?.avatarUrl?.startsWith('https://')
+          ? <Image source={{ uri: profile.avatarUrl }} accessibilityLabel="个人头像" style={styles.avatar} />
+          : <Avatar name={name} color="#818cf8" size={72} />}
+      </View>
+      <Text accessibilityRole="header" style={styles.name}>{name}</Text>
+      {profile ? <Text style={styles.meta}>{[profile.major, profile.gradYear ? profile.gradYear + ' 届' : ''].filter(Boolean).join(' · ') || '还没有填写专业和年级'}</Text> : null}
+      <Text style={styles.meta}>{member.email}</Text>
+    </View>
+    {error ? <>
+      <Notice error>{error}</Notice>
+      <Action label="重试读取资料" secondary disabled={busy} onPress={retry} />
+    </> : !profile ? <Loading /> : null}
+    <Action label="编辑资料" secondary disabled={work.busy || !profile} onPress={editProfile} />
+    <Section>设置</Section>
+    <Row onPress={openPrivacy} title="屏蔽与拉黑" />
+    {links.slice(1).map(([label, path]) => <Row key={path} title={label} trailing={<Text style={styles.chevron}>↗</Text>}
+      onPress={() => { void work.run(() => Linking.openURL(legalOrigin + path)); }} disabled={work.busy} />)}
+    <Section>账号</Section>
+    <Action label="退出登录" secondary disabled={work.busy} onPress={() => { void auth.signOut(); }} />
+    <Action label="永久注销账号" danger disabled={work.busy} onPress={openDeletion} />
+    {work.notice}
+  </Page>;
+}
+
+export function EditProfile({ api, auth, busy, close }: { api: MobileApi; auth: Auth; busy: boolean; close: () => void }) {
+  const { profile, error, retry } = useOwnProfile(api, auth);
+  return <Page header={<Header title="编辑资料" back={close} backLabel="返回我" />}>
     {profile ? <ProfileForm initial={profile} busy={busy} save={draft => auth.withMember(token => api.saveProfile(token, draft))} />
       : error ? <>
         <Notice error>{error}</Notice>
-        <Action label="重试读取资料" secondary disabled={busy} onPress={() => setAttempt(value => value + 1)} />
+        <Action label="重试读取资料" secondary disabled={busy} onPress={retry} />
       </> : <Loading />}
-  </Screen>;
+  </Page>;
 }
 
-export function AccountSettings({ auth, busy, close, openPassword, openDeletion }: {
-  auth: Auth; busy: boolean; close: () => void; openPassword: () => void; openDeletion: () => void;
+export function AccountSettings({ auth, busy, openPassword, openDeletion }: {
+  auth: Auth; busy: boolean; openPassword: () => void; openDeletion: () => void;
 }) {
   const work = useAction(busy);
-  return <Screen title="设置">
-    <Action label="返回我的" secondary onPress={close} />
-    <Action label="密码管理" secondary disabled={work.busy} onPress={openPassword} />
-    {([['帮助与联系', '/support'], ['用户协议与社区规范', '/terms'], ['隐私政策', '/privacy']] as const)
-      .map(([label, path]) => <Action key={path} label={label} secondary disabled={work.busy}
-        onPress={() => { void work.run(() => Linking.openURL(legalOrigin + path)); }} />)}
+  return <Page embedded header={<View style={styles.head}><Text accessibilityRole="header" style={styles.h1}>设置</Text></View>}>
+    <Section>安全</Section>
+    <Row onPress={openPassword} title="密码管理" detail="设置密码后也可以用密码登录" disabled={work.busy} />
+    <Section>帮助与政策</Section>
+    {links.map(([label, path]) => <Row key={path} title={label} trailing={<Text style={styles.chevron}>↗</Text>}
+      disabled={work.busy} onPress={() => { void work.run(() => Linking.openURL(legalOrigin + path)); }} />)}
+    <Section>账号</Section>
     <Action label="退出当前设备" secondary disabled={work.busy} onPress={() => { void auth.signOut(); }} />
-    <Action label="永久注销账号" secondary disabled={work.busy} onPress={openDeletion} />
+    <Action label="永久注销账号" danger disabled={work.busy} onPress={openDeletion} />
     {work.notice}
-  </Screen>;
+  </Page>;
 }
 
 export function PasswordSettings({ api, auth, busy, close }: {
@@ -242,5 +279,13 @@ export function SuspendedAccount({ auth, busy }: { auth: Auth; busy: boolean }) 
 }
 
 const styles = StyleSheet.create({
-  avatar: { width: 64, height: 64, borderRadius: 32 },
+  banner: { height: 88, marginHorizontal: -12, marginTop: -12, backgroundColor: theme.brand },
+  identity: { marginTop: -54, gap: 2 },
+  avatarRing: { alignSelf: 'flex-start', borderRadius: 42, borderWidth: 6, borderColor: theme.panel, marginBottom: 6 },
+  avatar: { width: 72, height: 72, borderRadius: 36 },
+  name: { color: theme.ink, fontSize: 22, fontWeight: '800' },
+  meta: { color: theme.muted, fontSize: 14 },
+  head: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: theme.line },
+  h1: { color: theme.ink, fontSize: 22, fontWeight: '800' },
+  chevron: { color: theme.muted, fontSize: 15 },
 });
