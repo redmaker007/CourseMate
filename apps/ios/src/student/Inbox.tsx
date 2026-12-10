@@ -1,21 +1,16 @@
-import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Action, Badge, IconButton, Notice, Page, Row, Section, SkeletonRows, theme } from '../ui';
 import type { OpenChat } from './Courses';
-import type { ChatApi, DirectSummary } from './chat-api';
+import type { DirectSummary } from './chat-api';
 import { DirectRow, type FriendPage } from './Friends';
-import { usePage } from './resource';
-
-const keyOf = (item: DirectSummary) => item.id;
+import type { usePage } from './resource';
 
 /** 消息页：好友申请入口、私信列表，以及好友 / 已屏蔽 / 已拉黑入口。 */
-export function MessagesHome({ api, openChat, open, counts, refreshCounts }: {
-  api: ChatApi; openChat: OpenChat; open: (page: FriendPage) => void;
+export function MessagesHome({ list, openChat, open, counts, refreshCounts }: {
+  list: ReturnType<typeof usePage<DirectSummary>>; openChat: OpenChat; open: (page: FriendPage) => void;
   counts: { visible: string; hidden: string } | null; refreshCounts: () => void;
 }) {
-  const load = useCallback((offset: number) => api.direct('visible', offset), [api]);
-  const list = usePage(load, keyOf);
   const hidden = Number(counts?.hidden ?? 0);
   return <Page embedded header={<View style={styles.head}>
     <Text accessibilityRole="header" style={styles.h1}>消息</Text>

@@ -8,9 +8,9 @@ import { FadeIn } from '../motion';
 import { theme } from '../ui';
 import { studentRequest } from './api';
 import { Chat } from './Chat';
-import { createChat, type ChatApi } from './chat-api';
+import { createChat, type ChatApi, type DirectSummary } from './chat-api';
 import { createConversation, type Conversation } from './conversation';
-import { courseColor } from './course-style';
+import { courseColor, personColor, shortCourseCode } from './course-style';
 import { CourseHome, CoursesHome, type CourseRow, type OpenChat } from './Courses';
 import { createCourses } from './courses-api';
 import { FriendDetail, FriendsPage, type FriendPage } from './Friends';
@@ -20,10 +20,13 @@ import { useResume } from './lifecycle';
 import { ReportModal } from './ReportModal';
 import { createReporting, type ReportReason, type ReportReceipt, type ReportTarget } from './reporting';
 import { usePage } from './resource';
-import { Shell, type Tab } from './Shell';
+import { Shell, type Rail, type Tab } from './Shell';
 
 const reportKey = (target: ReportTarget) => target.type + ':' + target.id;
 const courseKey = (item: CourseRow) => item.id;
+const directKey = (item: DirectSummary) => item.id;
+// 消息层左栏最多放几位最近私聊的好友，完整列表在右侧面板。
+const railPeople = 12;
 type OpenThread = { id: string; title: string; subtitle?: string; memberId?: string; thread: Conversation };
 
 function useUnread(api: ChatApi) {
@@ -66,6 +69,10 @@ export function Workspace({ api, auth, busy, member, threads }: {
   const { reload: reloadJoined } = joined;
   const coursesChanged = useCallback(() => { void reloadJoined(); }, [reloadJoined]);
   const unread = useUnread(clients.chat);
+  // 私信列表由外层持有：消息层左栏的好友头像和右侧私信列表共用同一份数据。
+  const loadDirect = useCallback((offset: number) => clients.chat.direct('visible', offset), [clients]);
+  const direct = usePage<DirectSummary>(loadDirect, directKey);
+  const refreshMessages = () => { unread.refresh(); void direct.reload(); };
 
   const openChat: OpenChat = (id, title, subtitle, memberId) => {
     let thread = threads.get(id);
@@ -96,27 +103,48 @@ export function Workspace({ api, auth, busy, member, threads }: {
     openReport={setReportTarget} close={() => setProfileId(null)} />);
   if (chat) return withReport('chat:' + chat.id, <Chat key={chat.id} thread={chat.thread} title={chat.title} subtitle={chat.subtitle} userId={userId}
     openReport={setReportTarget} openProfile={chat.memberId ? () => setProfileId(chat.memberId ?? null) : undefined}
-    close={() => { setChat(null); unread.refresh(); }} />);
+    close={() => { setChat(null); refreshMessages(); }} />);
   if (account === 'edit') return page('edit', <EditProfile api={api} auth={auth} busy={busy} close={() => setAccount(null)} />);
   if (account === 'password') return page('password', <PasswordSettings api={api} auth={auth} busy={busy} close={() => setAccount(null)} />);
   if (account === 'delete') return page('delete', <AccountDeletion auth={auth} busy={busy} close={() => setAccount(null)} />);
   if (friendPage) return withReport('friends:' + friendPage, <FriendsPage key={friendPage} api={clients.friends} chat={clients.chat} page={friendPage}
-    openChat={openChat} openReport={setReportTarget} close={() => { setFriendPage(null); unread.refresh(); }} />);
+    openChat={openChat} openReport={setReportTarget} close={() => { setFriendPage(null); refreshMessages(); }} />);
 
   const courseIndex = joined.items.findIndex(item => item.id === courseId);
   const content = tab === 'courses'
     ? courseId ? <CourseHome key={courseId} api={clients.courses} id={courseId} openChat={openChat} changed={coursesChanged}
       color={courseIndex < 0 ? theme.raised : courseColor(courseIndex).bg} />
       : <CoursesHome api={clients.courses} joined={joined} focusSearch={searchFocus} select={setCourseId} />
-    : tab === 'messages' ? <MessagesHome api={clients.chat} openChat={openChat} open={setFriendPage}
+    : tab === 'messages' ? <MessagesHome list={direct} openChat={openChat} open={setFriendPage}
       counts={unread.counts} refreshCounts={unread.refresh} />
     : tab === 'me' ? <MeHome api={api} auth={auth} member={member} busy={busy} editProfile={() => setAccount('edit')}
       openPrivacy={() => { setTab('messages'); setFriendPage('blocked'); }} openDeletion={() => setAccount('delete')} />
     : <AccountSettings auth={auth} busy={busy} openPassword={() => setAccount('password')} openDeletion={() => setAccount('delete')} />;
 
-  return <Shell tab={tab} courseId={courseId} courses={joined.items} unread={Number(unread.counts?.visible ?? 0)}
-    openTab={openTab} openCourse={id => { setTab('courses'); setCourseId(id); }}
-    addCourse={() => { openTab('courses'); setSearchFocus(value => value + 1); }}>
+  const rail: Rail | null = tab === 'courses' ? {
+    items: joined.items.map((course, index) => ({
+      id: course.id, label: course.code + ' ' + course.title, text: shortCourseCode(course.code).replace(' ', '\n'),
+      bg: courseColor(index).bg, ink: courseColor(index).ink, selected: course.id === courseId,
+    })),
+    open: setCourseId,
+    addLabel: '添加课程',
+    add: () => { setCourseId(null); setSearchFocus(value => value + 1); },
+  } : tab === 'messages' ? {
+    items: direct.items.slice(0, railPeople).map(item => {
+      const count = Number(item.unreadCount);
+      return { id: item.id, label: item.title + (count ? `，${count} 条未读` : ''), text: Array.from(item.title.trim())[0] ?? '?',
+        bg: personColor(item.title), ink: theme.rail, person: true, unread: count };
+    }),
+    open: id => {
+      const item = direct.items.find(entry => entry.id === id);
+      if (item) openChat(item.id, item.title);
+    },
+    addLabel: '加好友',
+    add: () => setFriendPage('search'),
+  } : null;
+
+  return <Shell tab={tab} panelKey={tab + ':' + (courseId ?? '')} rail={rail} unread={Number(unread.counts?.visible ?? 0)}
+    openTab={openTab}>
     {content}
   </Shell>;
 }
