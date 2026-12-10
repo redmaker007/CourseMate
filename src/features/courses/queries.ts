@@ -3,17 +3,14 @@ import "server-only";
 import { cache } from "react";
 
 import type { CurrentMember } from "@/features/auth/session";
-import type { CourseMemberRelationshipSummary } from "@/features/friends/friendship-service";
-import {
-  createSupabaseFriendBackend,
-  type FriendshipRpcClient,
-} from "@/features/friends/supabase-friend-backend";
 import { createClient } from "@/lib/supabase/server";
 
 import {
   type CourseCatalogEntry,
   type CourseSearchResult,
 } from "./course-service";
+import { readCourseInfoById } from "./course-info";
+import { mapCourseMembers, readCourseMemberRelationships, type CourseMemberView } from "./course-members";
 import type { SyncedCourseMessage } from "./message-sync";
 import { createSupabaseCourseSearch } from "./supabase-course-search";
 
@@ -31,21 +28,7 @@ export type CourseSearchItem = CourseSearchResult & {
   memberCount: number | null;
 };
 
-export type CourseMemberView = {
-  userId: string;
-  displayName: string;
-  avatarUrl: string | null;
-  relationshipStatus:
-    | "self"
-    | "unavailable"
-    | "none"
-    | "outgoing_request"
-    | "incoming_request"
-    | "friend";
-  restrictionStatus: "none" | "blocked" | null;
-  sendStatus: "allowed" | "blocked" | "readonly" | null;
-  conversationId: string | null;
-};
+export type { CourseMemberView } from "./course-members";
 
 export type CourseRoom = {
   course: CourseListItem;
@@ -247,7 +230,6 @@ export async function getCourseRoom(
   courseId: string,
 ): Promise<CourseRoom | null> {
   const supabase = await createClient();
-  const invokeRpc = supabase.rpc.bind(supabase) as unknown as FriendshipRpcClient["rpc"];
   // 访问校验、课程、会话归档、名单（含昵称）、最近消息在数据库里一次取完，
   // 见 202610050002_course_room_rpc.sql；好友关系摘要自己校验成员身份，与它同时发出。
   const [roomResult, relationships] = await Promise.all([
@@ -256,48 +238,15 @@ export async function getCourseRoom(
       target_school: member.schoolId,
       message_limit: ROOM_MESSAGE_LIMIT,
     }),
-    (async (): Promise<CourseMemberRelationshipSummary[] | null> => {
-      try {
-        return await createSupabaseFriendBackend({ rpc: invokeRpc })
-          .listCourseMemberRelationships(courseId);
-      } catch {
-        // 课程主体仍可查看，关系入口安全降级。
-        return null;
-      }
-    })(),
+    // 关系读不到时课程主体仍可查看，入口安全降级。
+    readCourseMemberRelationships(supabase, courseId),
   ]);
   if (roomResult.error) throw roomResult.error;
   // 不是成员、课程不在当前学校、没有会话关联或会话读不到，都返回 null。
   if (!roomResult.data) return null;
   const room = roomResult.data as unknown as CourseRoomPayload;
 
-  const relationshipById = new Map(
-    (relationships ?? []).map((relationship) => [relationship.memberId, relationship]),
-  );
-  const members = room.members.map((row) => {
-    const userId = row.user_id;
-    const relationship = relationshipById.get(userId);
-    const relationshipUnavailable = relationships === null || (!relationship && userId !== member.userId);
-    return {
-      userId,
-      displayName: row.display_name ?? "成员",
-      avatarUrl: row.avatar_url ?? null,
-      relationshipStatus: userId === member.userId
-        ? "self" as const
-        : relationshipUnavailable
-          ? "unavailable" as const
-          : relationship!.relationshipStatus,
-      restrictionStatus: relationshipUnavailable || userId === member.userId
-        ? null
-        : relationship!.restrictionStatus,
-      sendStatus: relationshipUnavailable || userId === member.userId
-        ? null
-        : relationship!.sendStatus,
-      conversationId: relationshipUnavailable || userId === member.userId
-        ? null
-        : relationship!.conversationId,
-    };
-  });
+  const members = mapCourseMembers(room.members, relationships, member.userId);
   const messages = room.messages.map((row) => ({
     id: String(row.id),
     clientMessageId: row.client_message_id,
@@ -355,3 +304,12 @@ export async function getCourseMessagesBefore(
  * 用 React cache 只查一次（layout 与页面拿到的是同一个 member 对象）。
  */
 export const getDashboardCourses = cache(loadDashboardCourses);
+
+/**
+ * 课程目录里的学分、简介等，只是参考信息。与课程主体分开读取：页面用 Suspense 单独流式渲染，
+ * 不拖慢课程群聊首屏，也不改变 getCourseRoom 的两次调用。
+ */
+export async function getCourseInfo(member: CurrentMember, courseId: string) {
+  const supabase = await createClient();
+  return readCourseInfoById(supabase, member.schoolId, courseId);
+}
