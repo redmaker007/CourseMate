@@ -1,13 +1,16 @@
 import { ChevronLeft, LogOut, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { Avatar } from "@/components/ui/chat";
 import { SchoolTestBanner } from "@/features/admin/components/school-test-banner";
-import { getCurrentMember } from "@/features/auth/session";
+import { getCurrentMember, type CurrentMember } from "@/features/auth/session";
 import { leaveCourseAction } from "@/features/courses/actions";
 import { CourseChat } from "@/features/courses/components/course-chat";
+import { CourseInfoPanel } from "@/features/courses/components/course-info-panel";
 import {
+  getCourseInfo,
   getCourseRoom,
   type CourseMemberView,
 } from "@/features/courses/queries";
@@ -59,6 +62,11 @@ function MemberRelationshipAction({ member }: { member: CourseMemberView }) {
       添加好友
     </Link>
   );
+}
+
+/** 课程简介单独读取并流式渲染，读不到或目录没有这门课时什么都不显示。 */
+async function CourseInfoSection({ member, courseId }: { member: CurrentMember; courseId: string }) {
+  return <CourseInfoPanel info={await getCourseInfo(member, courseId)} />;
 }
 
 export default async function CoursePage({
@@ -143,6 +151,9 @@ export default async function CoursePage({
 
         <input className="peer sr-only" id="course-members-toggle" type="checkbox" />
         <aside className="absolute inset-y-0 right-0 z-20 hidden w-64 flex-col overflow-y-auto border-l border-line bg-panel shadow-xl peer-checked:flex lg:static lg:flex lg:w-60 lg:shadow-none">
+          <Suspense fallback={null}>
+            <CourseInfoSection courseId={room.course.id} member={member} />
+          </Suspense>
           <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
             <h2 className="text-sm font-semibold text-ink">同学 · {room.members.length}</h2>
             <label

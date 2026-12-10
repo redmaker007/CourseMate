@@ -1,4 +1,4 @@
-import { boolean, invalid, optionalString, page, pathId, query, record, string, type StudentRequest } from './api.ts';
+import { array, boolean, invalid, oneOf, optionalString, page, pathId, query, record, string, type StudentRequest } from './api.ts';
 
 function courseSummary(value: unknown) {
   const row = record(value);
@@ -17,11 +17,29 @@ function searchResult(value: unknown) {
   return { ...courseSummary(row), joined: boolean(row.joined) };
 }
 
+function info(value: unknown) {
+  if (value === null || value === undefined) return null;
+  const row = record(value);
+  return { credits: optionalString(row.credits), requisites: optionalString(row.requisites),
+    typicallyOffered: optionalString(row.typicallyOffered), description: optionalString(row.description) };
+}
+
+const relationships = ['self', 'unavailable', 'none', 'outgoing_request', 'incoming_request', 'friend'] as const;
+
+function classmate(value: unknown) {
+  const row = record(value);
+  const restriction = row.restriction === null ? null : oneOf(row.restriction, ['none', 'blocked'] as const);
+  return { memberId: string(row.memberId), displayName: string(row.displayName), avatarUrl: optionalString(row.avatarUrl),
+    relationship: oneOf(row.relationship, relationships), restriction, conversationId: optionalString(row.conversationId) };
+}
+
 function detail(value: unknown) {
   const row = record(value);
   return {
     ...courseSummary(row), archived: boolean(row.archived), joined: boolean(row.joined),
     conversationId: optionalString(row.conversationId), canJoin: boolean(row.canJoin), canLeave: boolean(row.canLeave),
+    // 旧服务端没有这个字段时按“没有简介”处理。
+    info: info(row.info),
   };
 }
 
@@ -40,6 +58,9 @@ export function createCourses(request: StudentRequest) {
       if (course.id !== id) return invalid();
       return course;
     },
+    async members(id: string) {
+      return array((await request('/courses/' + pathId(id) + '/members', 'ok')).members, classmate);
+    },
     async membership(id: string, change: 'join' | 'leave') {
       await request('/courses/' + pathId(id) + '/' + change, change === 'join' ? 'joined' : 'left', {});
     },
@@ -48,3 +69,4 @@ export function createCourses(request: StudentRequest) {
 
 export type CoursesApi = ReturnType<typeof createCourses>;
 export type CourseDetail = Awaited<ReturnType<CoursesApi['detail']>>;
+export type Classmate = Awaited<ReturnType<CoursesApi['members']>>[number];

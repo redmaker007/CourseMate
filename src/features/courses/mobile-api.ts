@@ -6,10 +6,12 @@ import { readMobilePagination } from "@/lib/mobile-pagination";
 import { createSupabaseCourseSearch, getSupabaseCurrentTerm } from "./supabase-course-search";
 import { createSupabaseCourseOperations, getSupabaseJoinedCourse } from "./supabase-course-operations";
 import { isUuid } from "./course-identifiers";
+import { readCourseInfo } from "./course-info";
+import { mapCourseMembers, readCourseMemberRelationships, type CourseRoomMemberRow } from "./course-members";
 
 export function mobileCourseMethods(path: string) {
   if (path === "courses" || path === "courses/search") return ["GET"];
-  if (/^courses\/[^/]+$/.test(path)) return ["GET"];
+  if (/^courses\/[^/]+$/.test(path) || /^courses\/[^/]+\/members$/.test(path)) return ["GET"];
   if (/^courses\/[^/]+\/(join|leave)$/.test(path)) return ["POST"];
   return undefined;
 }
@@ -29,25 +31,41 @@ export async function handleMobileCourseRequest(
     if (!isUuid(courseId) || params.size || Object.keys(body).length) return { status: "invalid_request" } as const;
     // 详情与操作均先限定当前学校，不能借旧学校的选课记录取得入口。
     const { data: course, error } = await supabase.from("courses")
-      .select("id, school_id, code, title, term").eq("id", courseId).eq("school_id", member.currentSchoolId).maybeSingle();
+      .select("id, school_id, code, code_normalized, title, term").eq("id", courseId).eq("school_id", member.currentSchoolId).maybeSingle();
     if (error) throw error;
     if (!course) return { status: "not_available" } as const;
+    if (action === "members") {
+      // 课友名单与网页课程页同源：get_course_room 校验本人是成员且课程在当前学校，关系摘要自己再校验一次。
+      // 只取名单，消息条数用下限 1。不是成员时返回 not_available，不暴露名单。
+      const [room, relationships] = await Promise.all([
+        supabase.rpc("get_course_room", { target_course: courseId, target_school: member.currentSchoolId, message_limit: 1 }),
+        readCourseMemberRelationships(supabase, courseId),
+      ]);
+      if (room.error) throw room.error;
+      const rows = (room.data as { members?: CourseRoomMemberRow[] } | null)?.members;
+      if (!Array.isArray(rows)) return { status: "not_available" } as const;
+      return { status: "ok", members: mapCourseMembers(rows, relationships, member.userId).map(item => ({
+        memberId: item.userId, displayName: item.displayName, avatarUrl: item.avatarUrl,
+        relationship: item.relationshipStatus, restriction: item.restrictionStatus, conversationId: item.conversationId,
+      })) };
+    }
     if (action) {
       const currentTerm = await getSupabaseCurrentTerm(supabase, member.currentSchoolId);
       if (!currentTerm || course.term !== currentTerm) return { status: "not_available" } as const;
       const operations = createSupabaseCourseOperations(supabase, async () => operationMember);
       return action === "join" ? operations.joinCourse(courseId) : operations.leaveCourse(courseId);
     }
-    const [currentTerm, access] = await Promise.all([
+    const [currentTerm, access, info] = await Promise.all([
       getSupabaseCurrentTerm(supabase, member.currentSchoolId),
       getSupabaseJoinedCourse(supabase, operationMember, courseId),
+      readCourseInfo(supabase, member.currentSchoolId, course.code_normalized),
     ]);
     if (!currentTerm || (course.term !== currentTerm && !access)) return { status: "not_available" } as const;
     const archived = course.term !== currentTerm || access?.archived === true;
     return { status: "ok", schoolId: member.currentSchoolId, currentTerm,
       course: { id: course.id, schoolId: course.school_id, code: course.code, title: course.title, term: course.term,
         joined: access !== null, conversationId: access?.conversationId ?? null, archived,
-        canJoin: !access && !archived, canLeave: access !== null && !archived,
+        canJoin: !access && !archived, canLeave: access !== null && !archived, info,
       },
     };
   }

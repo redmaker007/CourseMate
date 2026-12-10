@@ -1,5 +1,14 @@
 # 当前状态
 
+## 2026-12-09：课程页加课友列表与课程简介，私聊显示共同课程（待合并）
+
+- **App**：课程页（点课程先进的页面）在群聊入口下加「课程简介」（学分、通常开课学期、先修，简介默认收起）和「同课同学」：好友点开看资料，对方已申请点开去处理，其他人可直接加好友（写附言）。私聊最上方加对方资料卡与共同课程。
+- **手机接口**：新增 `GET /courses/{id}/members`；课程详情加 `info`；私聊状态原本就返回 `otherMemberId`，App 现在用上。见[移动课程交接](handoffs/mobile-courses-api.md)。
+- **网页**：课程页成员栏上方加课程简介，单独流式读取，不改变 `getCourseRoom` 的两次数据库调用。课友列表、好友卡片的共同课程网页原本就有。
+- **权限**：课友名单复用网页同源的 `get_course_room` + `list_course_member_relationships`；简介读 `course_catalog` 走既有 RLS（已完成引导、当前学校）。不需要迁移，不新增可见范围。
+- **数据**：生产只有 UW–Madison 目录有简介 / 学分 / 先修（4,988 门全有），UMich、MSU 为 0，这两校页面不显示简介块，要等重新导入带简介的目录。
+- **验证**：网页 `npm test` 133 文件／951 项 → build → lint → typecheck 通过；App 43 项测试、lint、typecheck、build 通过。未在生产或真机走查。合并后需发布网站（App 依赖新接口），再打 TestFlight。
+
 ## 2026-12-05：密歇根搜「ds」找不到 DATASCI（12-08 已合并，待发布前端）
 
 缩写表没有数据科学：密歇根学科代码是 `DATASCI`（生产 17 门），没有以 DS 开头的课号，搜 `ds` 只剩课名里碰巧含 ds 的结果（Threads、SolidStruct…）。新增缩写 ds / datasci / data science → 密歇根 `DATASCI`；UW–Madison（33 门）和 MSU（32 门）的 `DS` 是另一个学科，按原文搜，不加映射。本次 `npm test` 130 文件／938 项 → build → lint → typecheck 通过。合并后需重新发布前端（App 共用该接口，不用重新打包），未在生产走查。

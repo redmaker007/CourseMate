@@ -17,6 +17,7 @@
 | `GET /courses` | 本人已加入课程。`scope=current`（默认）或 `archived`；支持 `limit`、`offset` |
 | `GET /courses/search?q=CS400` | 仅搜索当前学校的当前学期课程。q 去首尾空格后 1–120 个 Unicode 字符；支持 limit、offset |
 | `GET /courses/{courseId}` | 当前学校的课程详情与有权限的会话入口；未加入时仅能查看当前学期课；已加入的旧学期课可只读查看 |
+| `GET /courses/{courseId}/members` | 课友名单与好友关系，只对本课成员开放（与网页课程页同源）；不接受查询参数 |
 | `POST /courses/{courseId}/join` | 仅加入本校当前学期课程，请求体 `{}` |
 | `POST /courses/{courseId}/leave` | 仅退出当前学期、未归档且已加入的课程，请求体 `{}` |
 
@@ -85,10 +86,32 @@ courseId 是 `courses.id` UUID，不是无学期的 `course_catalog.id`。school
     "conversationId": null,
     "archived": false,
     "canJoin": true,
-    "canLeave": false
+    "canLeave": false,
+    "info": {
+      "credits": "3",
+      "requisites": "CS 300",
+      "typicallyOffered": "Fall, Spring",
+      "description": "Intermediate programming."
+    }
   }
 }
 ```
+
+`info` 来自本校 `course_catalog`（按 `code_normalized` 匹配），只是参考信息：空白字段为 null，目录没有这门课或全部为空时整个 `info` 为 null。2026-12 生产只有 UW–Madison 的目录带简介、学分和先修，UMich、MSU 均为 null。
+
+课友名单 `GET /courses/{courseId}/members`：
+
+```json
+{
+  "status": "ok",
+  "members": [
+    { "memberId": "…", "displayName": "我", "avatarUrl": null, "relationship": "self", "restriction": null, "conversationId": null },
+    { "memberId": "…", "displayName": "小林", "avatarUrl": null, "relationship": "friend", "restriction": "none", "conversationId": "…" }
+  ]
+}
+```
+
+名单与网页课程页共用 `get_course_room`（校验本人是成员、课程在当前学校）和 `list_course_member_relationships`，不新增可见范围，也不返回邮箱、专业或年级。`relationship` 取值 `self`／`none`／`outgoing_request`／`incoming_request`／`friend`／`unavailable`；关系摘要读不到时除本人外都降级为 `unavailable`。不是成员返回 404／not_available。名单暂不分页，与网页一致。
 
 加入后重新请求详情，joined=true、conversationId 有值，canJoin=false、canLeave=true。归档课 canJoin/canLeave 均为 false，只对已加入成员提供已有会话入口。按钮字段是此次读取的提示，不能代替后续服务器授权。
 

@@ -49,6 +49,8 @@ export function createChat(request: StudentRequest) {
         sendStatus: oneOf(result.sendStatus, ['allowed', 'blocked', 'readonly'] as const),
         latest: position(result.latestMessageId), lastRead: optionalPosition(result.lastReadMessageId),
         cleared: optionalPosition(result.clearedThroughMessageId),
+        // 私聊对方的成员 ID，用来显示资料卡与共同课程；课程群聊没有。
+        otherMemberId: result.kind === 'direct' && result.otherMemberId != null ? string(result.otherMemberId) : null,
       };
     },
     async messages(id: string, window: Window = {}) {

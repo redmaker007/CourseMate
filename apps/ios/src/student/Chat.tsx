@@ -10,6 +10,21 @@ import { personColor } from './course-style';
 import { useResume } from './lifecycle';
 import type { OpenReport } from './reporting';
 
+/** 私聊顶部资料卡需要的信息；读不到（如已解除好友）时不显示卡片。 */
+export type Peer = { displayName: string; major: string | null; sharedCourses: { id: string; code: string }[] };
+
+function PeerCard({ peer }: { peer: Peer }) {
+  return <View style={styles.peer}>
+    <Avatar name={peer.displayName} color={personColor(peer.displayName)} size={64} />
+    <Text style={styles.peerName}>{peer.displayName}</Text>
+    {peer.major ? <Text style={styles.time}>{peer.major}</Text> : null}
+    {peer.sharedCourses.length ? <View style={styles.chips}>
+      {peer.sharedCourses.map(course => <Text key={course.id} style={styles.chip}>{course.code}</Text>)}
+      <Text style={styles.time}>共同课程</Text>
+    </View> : null}
+  </View>;
+}
+
 const time = (value: string) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (value: string) => new Date(value).toDateString();
 const sameGroup = (a: Message, b: Message | undefined) => !!b && a.senderId === b.senderId && day(a.createdAt) === day(b.createdAt)
@@ -51,9 +66,9 @@ function MessageRow({ item, older, userId, openReport }: {
   </View>;
 }
 
-export function Chat({ thread, title, subtitle, userId, close, openReport, openProfile }: {
+export function Chat({ thread, title, subtitle, userId, close, openReport, openProfile, loadPeer }: {
   thread: Conversation; title: string; subtitle?: string; userId: string; close: () => void; openReport: OpenReport;
-  openProfile?: () => void;
+  openProfile?: (memberId: string) => void; loadPeer?: (memberId: string) => Promise<Peer>;
 }) {
   const state = useSyncExternalStore(thread.subscribe, thread.snapshot, thread.snapshot);
   const insets = useSafeAreaInsets();
@@ -92,12 +107,20 @@ export function Chat({ thread, title, subtitle, userId, close, openReport, openP
   const direct = state.access?.kind === 'direct';
   const report = direct || (state.access?.kind === 'course' && courseReportsEnabled) ? openReport : undefined;
   const length = Array.from(state.draft.trim()).length;
+  const peerId = state.access?.kind === 'direct' ? state.access.otherMemberId : null;
+  const [peer, setPeer] = useState<{ id: string; value: Peer } | null>(null);
+  useEffect(() => {
+    if (!peerId || !loadPeer) return;
+    let active = true;
+    loadPeer(peerId).then(value => { if (active) setPeer({ id: peerId, value }); }, () => undefined);
+    return () => { active = false; };
+  }, [peerId, loadPeer]);
   const sendable = !state.busy && online && state.retryable && length > 0 && length <= 4000;
 
   return <KeyboardAvoidingView behavior="padding" style={[styles.screen, { paddingTop: insets.top }]}>
     <Header title={direct || !state.access ? title : '# ' + title} subtitle={subtitle} back={close}
       right={<>
-        {openProfile ? <IconButton label="对方资料：备注、屏蔽、拉黑、举报" glyph="ⓘ" onPress={openProfile} /> : null}
+        {openProfile && peerId ? <IconButton label="对方资料：备注、屏蔽、拉黑、举报" glyph="ⓘ" onPress={() => openProfile(peerId)} /> : null}
         {readable ? <IconButton label={tools ? '收起会话选项' : '会话选项'} glyph={tools ? '✕' : '⋯'} onPress={() => setTools(value => !value)} /> : null}
       </>} />
     {state.connection === 'stale' && readable || (readable && !canSend) || state.error || denied || tools ? <View style={styles.notices}>
@@ -129,7 +152,7 @@ export function Chat({ thread, title, subtitle, userId, close, openReport, openP
       renderItem={({ item, index }) => <MessageRow item={item} older={messages[index + 1]} userId={userId} openReport={report} />}
       ListEmptyComponent={<View style={styles.empty}><Notice>{state.busy ? '正在读取消息…' : '暂时没有消息，打个招呼吧。'}</Notice></View>}
       ListFooterComponent={state.hasOlder ? <View style={styles.older}><Action label="加载更早消息" secondary disabled={!online || state.busy}
-        onPress={() => { void thread.older(); }} /></View> : undefined}
+        onPress={() => { void thread.older(); }} /></View> : peer && peer.id === peerId ? <PeerCard peer={peer.value} /> : undefined}
     /> : <View style={[styles.list, styles.empty]}>{denied || (state.error && !state.busy)
       ? null : <Notice>正在确认会话访问权限…</Notice>}</View>}
     {canSend ? <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
@@ -156,6 +179,11 @@ const styles = StyleSheet.create({
   listContent: { paddingVertical: 10 },
   empty: { padding: 24, alignItems: 'center' },
   older: { padding: 12 },
+  peer: { alignItems: 'flex-start', gap: 4, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
+  peerName: { color: theme.ink, fontSize: 22, fontWeight: '800', marginTop: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
+  chip: { color: theme.ink, fontSize: 12, fontWeight: '700', backgroundColor: theme.card, borderRadius: 6, overflow: 'hidden',
+    paddingHorizontal: 8, paddingVertical: 3 },
   dayLine: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   rule: { flex: 1, height: 1, backgroundColor: theme.lineStrong },
   dayText: { color: theme.muted, fontSize: 12, fontWeight: '600' },

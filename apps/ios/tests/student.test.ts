@@ -70,6 +70,50 @@ test('课程列表和搜索以服务端分页为准，加退课只发送空对�
   assert.equal((await courses.detail('course-one')).conversationId, 'group-one');
   await courses.membership('course-one', 'leave');
   assert.equal((await courses.detail('course-one')).conversationId, null);
+  assert.equal((await courses.detail('course-one')).info, null);
+});
+
+test('课程详情解析目录信息，课友名单解析关系并拒绝未知状态', async () => {
+  let relationship = 'friend';
+  const { request } = await client(async (_http, path) => {
+    switch (path) {
+      case '/session': return loadedMember();
+      case '/courses/course-one': return Response.json({ status: 'ok', course: {
+        id: 'course-one', code: 'CS 400', title: 'Programming III', term: '2026-fall', archived: false, joined: true,
+        conversationId: 'group-one', canJoin: false, canLeave: true,
+        info: { credits: '3', requisites: null, typicallyOffered: 'Fall', description: 'Intermediate programming.' },
+      } });
+      case '/courses/course-one/members': return Response.json({ status: 'ok', members: [
+        { memberId: 'member', displayName: '我', avatarUrl: null, relationship: 'self', restriction: null, conversationId: null },
+        { memberId: 'peer', displayName: '小林', avatarUrl: null, relationship, restriction: 'none', conversationId: 'chat-one' },
+      ] });
+      default: throw Error('Unexpected route ' + path);
+    }
+  });
+  const courses = createCourses(request);
+  assert.deepEqual((await courses.detail('course-one')).info,
+    { credits: '3', requisites: null, typicallyOffered: 'Fall', description: 'Intermediate programming.' });
+  const members = await courses.members('course-one');
+  assert.deepEqual(members.map(item => [item.memberId, item.relationship, item.conversationId]),
+    [['member', 'self', null], ['peer', 'friend', 'chat-one']]);
+  relationship = 'stranger';
+  await assert.rejects(courses.members('course-one'));
+});
+
+test('私聊状态带出对方成员 ID，课程群聊和旧服务端为 null', async () => {
+  let kind = 'direct';
+  let other: string | undefined = 'peer';
+  const { request } = await client(async (_http, path) => {
+    if (path === '/session') return loadedMember();
+    return Response.json({ status: 'loaded', conversation: { conversationId: 'chat-one', kind, archived: false, sendStatus: 'allowed',
+      lastReadMessageId: null, clearedThroughMessageId: null, latestMessageId: '0', ...(other === undefined ? {} : { otherMemberId: other }) } });
+  });
+  const chat = createChat(request);
+  assert.equal((await chat.state('chat-one')).otherMemberId, 'peer');
+  other = undefined;
+  assert.equal((await chat.state('chat-one')).otherMemberId, null);
+  kind = 'course'; other = 'peer';
+  assert.equal((await chat.state('chat-one')).otherMemberId, null);
 });
 
 test('并发业务请求遇到过期令牌时共享一次刷新，并按新会话重试', async () => {

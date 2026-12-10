@@ -75,6 +75,24 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
                 if (request.method === "DELETE") { joined = false; return new Response(null, { status: 204 }); }
                 return json(joined ? [{ course_id: courseId }] : []);
               }
+              if (name === "course_catalog") {
+                if (url.searchParams.get("code_normalized") !== "eq.CS400" || url.searchParams.get("school_id") !== `eq.${currentSchool}`) return json(null, 406);
+                return json({ credits: "3", requisites: " ", typically_offered: "Fall, Spring", description: "Intermediate programming." });
+              }
+              if (name === "get_course_room") {
+                // 与真实函数一致：不是成员时整体返回 null。
+                if (!joined) return json(null);
+                return json({ course: {}, conversation_id: conversationId, archived: false, messages: [], members: [
+                  { user_id: userId, display_name: "我", avatar_url: null },
+                  { user_id: "55555555-5555-4555-8555-555555555555", display_name: "小林", avatar_url: null },
+                  { user_id: "66666666-6666-4666-8666-666666666666", display_name: null, avatar_url: null },
+                ] });
+              }
+              if (name === "list_course_member_relationships") {
+                if (failure === "relationships") return json({ message: "synthetic failure" }, 500);
+                return json([{ member_id: "55555555-5555-4555-8555-555555555555", relationship_status: "friend", restriction_status: "none",
+                  send_status: "allowed", conversation_id: conversationId }]);
+              }
               if (name === "course_conversations") return json(joined ? [{ conversation_id: conversationId }] : []);
               if (name === "conversations") return json(joined ? [{ archived_at: archived ? "2026-10-01T00:00:00Z" : null }] : []);
               throw new Error(`Unexpected synthetic request: ${name}`);
@@ -193,6 +211,33 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     archived = true;
     expect((await (await handler(request("courses?scope=archived"))).json()).courses[0].archived).toBe(true);
     expect((await (await handler(request("courses"))).json()).courses).toEqual([]);
+  });
+
+  it("课程详情附带目录信息：空白字段归 null，目录读不到时整体为 null", async () => {
+    const handler = api();
+    expect((await (await handler(request(`courses/${courseId}`))).json()).course.info)
+      .toEqual({ credits: "3", requisites: null, typicallyOffered: "Fall, Spring", description: "Intermediate programming." });
+    catalog = [{ ...course, code_normalized: "MATH100" }];
+    expect((await (await handler(request(`courses/${courseId}`))).json()).course.info).toBeNull();
+  });
+
+  it("课友名单只给成员：合并好友关系，读不到关系时降级为 unavailable", async () => {
+    const handler = api();
+    const response = await handler(request(`courses/${courseId}/members`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok", members: [
+      { memberId: userId, displayName: "我", avatarUrl: null, relationship: "self", restriction: null, conversationId: null },
+      { memberId: "55555555-5555-4555-8555-555555555555", displayName: "小林", avatarUrl: null, relationship: "friend", restriction: "none", conversationId },
+      { memberId: "66666666-6666-4666-8666-666666666666", displayName: "成员", avatarUrl: null, relationship: "unavailable", restriction: null, conversationId: null },
+    ] });
+    expect(calls.find(call => call.path.includes("/get_course_room"))!.body).toEqual({ target_course: courseId, target_school: "uw-madison", message_limit: 1 });
+    failure = "relationships";
+    expect((await (await handler(request(`courses/${courseId}/members`))).json()).members.map((item: { relationship: string }) => item.relationship))
+      .toEqual(["self", "unavailable", "unavailable"]);
+    failure = null; joined = false;
+    expect((await handler(request(`courses/${courseId}/members`))).status).toBe(404);
+    expect((await handler(request(`courses/${courseId}/members?offset=1`))).status).toBe(400);
+    expect((await handler(request(`courses/${courseId}/members`, {}))).status).toBe(405);
   });
 
   it.each(["courses?schoolId=umich", "courses?term=2025-fall", "courses?limit=0", "courses?limit=101", "courses?offset=-1", "courses?offset=1.5", "courses?limit=1&limit=2", "courses?scope=all", "courses/search?q=", `courses/search?q=${"x".repeat(121)}`, "courses/not-a-uuid"])("拒绝不支持或畸形请求 %s", async path => {
