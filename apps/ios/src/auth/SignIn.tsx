@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import { Linking, StyleSheet, Text } from 'react-native';
 
-import { Action, Field, Notice, Screen } from '../ui';
+import { Action, Field, Notice, Screen, theme } from '../ui';
 import { MobileApiError, type MobileApi, type School } from './api';
 import type { Auth } from './session';
+
+const legalOrigin = 'https://course-mate-three.vercel.app';
+
+function Agreement() {
+  const open = (path: string) => { void Linking.openURL(legalOrigin + path).catch(() => undefined); };
+  return <Text style={styles.agreement}>登录即表示你同意
+    <Text accessibilityRole="link" style={styles.link} onPress={() => open('/terms')}> 用户协议 </Text>和
+    <Text accessibilityRole="link" style={styles.link} onPress={() => open('/privacy')}> 隐私政策</Text>
+  </Text>;
+}
 
 type CodeRequest = { context: string; email: string; schoolId: string; resendAt: number };
 
@@ -139,10 +150,11 @@ export function SignIn({ api, auth, reason, busy, close }: {
         setMessage('');
       }} />
       {close ? <Action label="返回注销确认" secondary disabled={locked} onPress={close} /> : null}
+      <Agreement />
     </Screen>;
   }
 
-  return <Screen title="学校邮箱登录">
+  return <Screen title="学校邮箱登录" detail="用学校邮箱加入同课程的同学群聊。">
     {close ? <Action label="返回注销确认" secondary disabled={locked} onPress={close} /> : null}
     {initials && !message ? <Notice error={reason !== 'deletion_completed' && reason !== 'deletion_recovery'}>{initials}</Notice> : null}
     <Field label="学校邮箱" placeholder="name@school.edu" value={email} autoCapitalize="none" autoCorrect={false}
@@ -171,5 +183,11 @@ export function SignIn({ api, auth, reason, busy, close }: {
       setPassword('');
       setMessage('');
     }} />
+    <Agreement />
   </Screen>;
 }
+
+const styles = StyleSheet.create({
+  agreement: { color: theme.muted, fontSize: 13, textAlign: 'center' },
+  link: { color: theme.link },
+});

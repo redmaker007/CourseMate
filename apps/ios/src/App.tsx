@@ -71,7 +71,7 @@ function AuthApp({ settings }: { settings: NonNullable<typeof config> }) {
 
 export default function App() {
   return <SafeAreaProvider>
-    <StatusBar style="dark" />
+    <StatusBar style="light" />
     {config ? <AuthApp settings={config} /> : <Screen title="尚未连接 CourseMate" detail="为此构建配置对应的 HTTPS API 地址。"><Notice>配置后重新启动 App。</Notice></Screen>}
   </SafeAreaProvider>;
 }

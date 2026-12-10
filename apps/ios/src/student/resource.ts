@@ -43,13 +43,15 @@ export function usePage<T>(load: (offset: number) => Promise<Page<T>>, keyOf: (i
     return () => { active = false; generation.current += 1; };
   }, [read]);
   useResume(() => { void read(0); });
+  // 保持引用稳定，外层可以把它放进 useCallback 的依赖。
+  const reload = useCallback(() => read(0), [read]);
 
   return {
     items: data?.items ?? [],
     busy,
     error,
     hasMore: data != null && data.next !== null,
-    reload: () => read(0),
+    reload,
     more: () => { if (!busy && data?.next != null) void read(data.next); },
   };
 }
