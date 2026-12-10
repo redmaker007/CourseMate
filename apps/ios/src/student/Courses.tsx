@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Action, IconButton, Loading, Notice, Page, Row, Section, Segments, SkeletonRows, theme } from '../ui';
+import { Action, Avatar, IconButton, Loading, Notice, Page, Row, Section, Segments, SkeletonRows, theme } from '../ui';
 import { messageFor } from './api';
-import type { CourseDetail, CoursesApi } from './courses-api';
-import { courseColor } from './course-style';
+import type { Classmate, CourseDetail, CoursesApi } from './courses-api';
+import { courseColor, personColor } from './course-style';
 import { useResume } from './lifecycle';
 import { usePage } from './resource';
 
@@ -14,6 +14,13 @@ export type CourseRow = {
 };
 type PageList<T> = ReturnType<typeof usePage<T>>;
 const courseKey = (item: CourseRow) => item.id;
+
+/** 课程页里与好友相关的动作，由外层接到好友接口和页面导航。 */
+export type ClassmateActions = {
+  invite: (memberId: string, message: string) => Promise<void>;
+  openProfile: (memberId: string) => void;
+  openInvitations: () => void;
+};
 
 function Dot({ color }: { color: string }) {
   return <View style={[styles.dot, { backgroundColor: color }]} />;
@@ -84,9 +91,82 @@ export function CoursesHome({ api, joined, select, focusSearch }: {
   </Page>;
 }
 
+/** 课程目录里的学分、先修与简介。只是参考：目录没有这门课时不显示；简介默认收起。 */
+function CourseInfo({ info }: { info: NonNullable<CourseDetail['info']> }) {
+  const [open, setOpen] = useState(false);
+  const facts = [info.credits ? info.credits + ' 学分' : '', info.typicallyOffered ? '通常开课：' + info.typicallyOffered : '']
+    .filter(Boolean).join(' · ');
+  return <View style={styles.info}>
+    {facts ? <Text style={styles.sub}>{facts}</Text> : null}
+    {info.requisites ? <Text style={styles.sub}>先修：{info.requisites}</Text> : null}
+    {info.description ? <>
+      <Text selectable numberOfLines={open ? undefined : 3} style={styles.description}>{info.description}</Text>
+      <Pressable accessibilityRole="button" onPress={() => setOpen(value => !value)} hitSlop={8}>
+        <Text style={styles.more}>{open ? '收起' : '展开全部'}</Text>
+      </Pressable>
+    </> : null}
+  </View>;
+}
+
+const relationshipLabel: Record<Classmate['relationship'], string> = {
+  self: '我', unavailable: '', none: '', outgoing_request: '已申请', incoming_request: '对方已申请', friend: '好友',
+};
+
+/** 同课同学：名单与网页课程页同源，只有课程成员能看到。 */
+function Classmates({ api, id, actions }: { api: CoursesApi; id: string; actions: ClassmateActions }) {
+  const [members, setMembers] = useState<Classmate[] | null>(null);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api.members(id).then(result => { if (active) { setMembers(result); setError(''); } },
+      problem => { if (active) setError(messageFor(problem)); });
+    return () => { active = false; };
+  }, [api, id, version]);
+  useResume(() => setVersion(value => value + 1));
+
+  function invite(member: Classmate) {
+    Alert.prompt('加 ' + member.displayName + ' 为好友', '写一句附言，对方会在好友申请里看到。', [
+      { text: '取消', style: 'cancel' },
+      { text: '发送', onPress: (text?: string) => {
+        const message = (text ?? '').trim();
+        if (!message) { Alert.alert('请写一句附言'); return; }
+        setPending(member.memberId);
+        actions.invite(member.memberId, message).then(
+          () => setVersion(value => value + 1),
+          problem => Alert.alert('发送失败', messageFor(problem)),
+        ).finally(() => setPending(null));
+      } },
+    ], 'plain-text');
+  }
+
+  const others = members?.filter(item => item.relationship !== 'self') ?? [];
+  return <>
+    <Section>{'同课同学' + (members ? ' · ' + members.length : '')}</Section>
+    {error ? <Notice error>{error}</Notice> : null}
+    {!members && !error ? <SkeletonRows avatar count={3} /> : null}
+    {members && !others.length ? <Notice>还没有其他同学加入，邀请同学一起来吧。</Notice> : null}
+    {others.map(item => {
+      const label = item.restriction === 'blocked' ? '已限制' : relationshipLabel[item.relationship];
+      const leading = <Avatar name={item.displayName} color={personColor(item.displayName)} />;
+      if (item.relationship === 'friend') return <Row key={item.memberId} title={item.displayName} leading={leading}
+        trailing={<Text style={styles.tag}>{label}</Text>} onPress={() => actions.openProfile(item.memberId)}
+        label={item.displayName + '，好友，查看资料'} />;
+      if (item.relationship === 'incoming_request') return <Row key={item.memberId} title={item.displayName} leading={leading}
+        trailing={<Text style={styles.link}>{label}</Text>} onPress={actions.openInvitations}
+        label={item.displayName + '，对方已申请加你好友，去处理'} />;
+      const canInvite = item.relationship === 'none' && item.restriction === 'none';
+      return <Row key={item.memberId} title={item.displayName} leading={leading}
+        trailing={canInvite ? <IconButton label={'加 ' + item.displayName + ' 为好友'} glyph="＋"
+          disabled={pending !== null} onPress={() => invite(item)} /> : label ? <Text style={styles.tag}>{label}</Text> : null} />;
+    })}
+  </>;
+}
+
 /** 单门课程：课程色横幅、课程群聊入口、加入 / 退出。 */
-export function CourseHome({ api, id, color, openChat, changed }: {
-  api: CoursesApi; id: string; color: string; openChat: OpenChat; changed: () => void;
+export function CourseHome({ api, id, color, openChat, changed, actions }: {
+  api: CoursesApi; id: string; color: string; openChat: OpenChat; changed: () => void; actions: ClassmateActions;
 }) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [working, setWorking] = useState(true);
@@ -170,6 +250,11 @@ export function CourseHome({ api, id, color, openChat, changed }: {
         <Action label={working ? '正在处理…' : '加入课程'} disabled={working} onPress={() => { void read('join'); }} />
       </> : null}
       {course.archived ? <Notice>本课程已归档，群聊只能查看。</Notice> : null}
+      {course.info ? <>
+        <Section>课程简介</Section>
+        <CourseInfo info={course.info} />
+      </> : null}
+      {course.joined ? <Classmates key={course.id} api={api} id={course.id} actions={actions} /> : null}
     </> : !working ? <Action label="重试" secondary onPress={() => { void read(); }} /> : null}
   </Page>;
 }
@@ -186,4 +271,9 @@ const styles = StyleSheet.create({
   banner: { height: 72 },
   bannerButton: { position: 'absolute', right: 8, top: 8, borderRadius: 22, backgroundColor: 'rgba(15,16,18,0.45)' },
   hash: { color: theme.muted, fontSize: 20, width: 20, textAlign: 'center' },
+  info: { gap: 4, paddingHorizontal: 4 },
+  description: { color: theme.ink, fontSize: 14, lineHeight: 20, marginTop: 2 },
+  more: { color: theme.link, fontSize: 13, fontWeight: '600' },
+  tag: { color: theme.muted, fontSize: 12, paddingRight: 6 },
+  link: { color: theme.link, fontSize: 12, fontWeight: '700', paddingRight: 6 },
 });

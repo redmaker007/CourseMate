@@ -7,11 +7,11 @@ import { AccountDeletion, AccountSettings, EditProfile, MeHome, PasswordSettings
 import { FadeIn } from '../motion';
 import { theme } from '../ui';
 import { studentRequest } from './api';
-import { Chat } from './Chat';
+import { Chat, type Peer } from './Chat';
 import { createChat, type ChatApi, type DirectSummary } from './chat-api';
 import { createConversation, type Conversation } from './conversation';
 import { courseColor, personColor, shortCourseCode } from './course-style';
-import { CourseHome, CoursesHome, type CourseRow, type OpenChat } from './Courses';
+import { CourseHome, CoursesHome, type ClassmateActions, type CourseRow, type OpenChat } from './Courses';
 import { createCourses } from './courses-api';
 import { FriendDetail, FriendsPage, type FriendPage } from './Friends';
 import { createFriends } from './friends-api';
@@ -73,6 +73,15 @@ export function Workspace({ api, auth, busy, member, threads }: {
   const loadDirect = useCallback((offset: number) => clients.chat.direct('visible', offset), [clients]);
   const direct = usePage<DirectSummary>(loadDirect, directKey);
   const refreshMessages = () => { unread.refresh(); void direct.reload(); };
+  const loadPeer = useCallback(async (memberId: string): Promise<Peer> => {
+    const friend = await clients.friends.detail(memberId);
+    return { displayName: friend.effectiveName, major: friend.major, sharedCourses: friend.sharedCourses };
+  }, [clients]);
+  const classmateActions: ClassmateActions = {
+    invite: (memberId, message) => clients.friends.invite(memberId, message),
+    openProfile: setProfileId,
+    openInvitations: () => setFriendPage('invitations'),
+  };
 
   const openChat: OpenChat = (id, title, subtitle, memberId) => {
     let thread = threads.get(id);
@@ -102,7 +111,7 @@ export function Workspace({ api, auth, busy, member, threads }: {
   if (profileId) return withReport('profile:' + profileId, <FriendDetail key={profileId} id={profileId} api={clients.friends} openChat={openChat}
     openReport={setReportTarget} close={() => setProfileId(null)} />);
   if (chat) return withReport('chat:' + chat.id, <Chat key={chat.id} thread={chat.thread} title={chat.title} subtitle={chat.subtitle} userId={userId}
-    openReport={setReportTarget} openProfile={chat.memberId ? () => setProfileId(chat.memberId ?? null) : undefined}
+    openReport={setReportTarget} openProfile={setProfileId} loadPeer={loadPeer}
     close={() => { setChat(null); refreshMessages(); }} />);
   if (account === 'edit') return page('edit', <EditProfile api={api} auth={auth} busy={busy} close={() => setAccount(null)} />);
   if (account === 'password') return page('password', <PasswordSettings api={api} auth={auth} busy={busy} close={() => setAccount(null)} />);
@@ -112,7 +121,7 @@ export function Workspace({ api, auth, busy, member, threads }: {
 
   const courseIndex = joined.items.findIndex(item => item.id === courseId);
   const content = tab === 'courses'
-    ? courseId ? <CourseHome key={courseId} api={clients.courses} id={courseId} openChat={openChat} changed={coursesChanged}
+    ? courseId ? <CourseHome key={courseId} api={clients.courses} id={courseId} openChat={openChat} changed={coursesChanged} actions={classmateActions}
       color={courseIndex < 0 ? theme.raised : courseColor(courseIndex).bg} />
       : <CoursesHome api={clients.courses} joined={joined} focusSearch={searchFocus} select={setCourseId} />
     : tab === 'messages' ? <MessagesHome list={direct} openChat={openChat} open={setFriendPage}
