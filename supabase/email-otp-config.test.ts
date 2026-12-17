@@ -7,6 +7,11 @@ const projectFile = (relativePath: string) =>
   path.join(process.cwd(), ...relativePath.split("/"));
 
 describe("Supabase email OTP configuration", () => {
+  it("访问令牌的本地有效期与 ADR-0009 一致", async () => {
+    const config = await readFile(projectFile("supabase/config.toml"), "utf8");
+    expect(config.split("[auth]")[1].split("[")[0]).toMatch(/^jwt_expiry\s*=\s*900\s*$/m);
+  });
+
   it("uses a six-digit OTP valid for ten minutes with a 60-second resend interval", async () => {
     const config = await readFile(projectFile("supabase/config.toml"), "utf8");
 

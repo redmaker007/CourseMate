@@ -1,6 +1,8 @@
 project_id = "coursemate"
 
 [auth]
+# 与 ADR-0009 和托管项目要求一致。托管环境仍需单独核对。
+jwt_expiry = 900
 enabled = true
 site_url = "http://127.0.0.1:3000"
 additional_redirect_urls = ["http://localhost:3000"]

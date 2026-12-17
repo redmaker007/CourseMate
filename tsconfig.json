@@ -39,6 +39,9 @@
   ],
   "exclude": [
     "node_modules",
-    "apps/ios"
+    "apps/ios",
+    "tmp",
+    ".tmp",
+    "output"
   ]
 }

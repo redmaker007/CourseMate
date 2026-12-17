@@ -61,7 +61,8 @@
 
 ## 会话
 
-- CourseMate 有效会话必须同时满足：Supabase `getUser()` 返回有效用户，且该用户存在一致的 `member_accounts` 学校绑定。仅有 JWT/Auth 用户不算 CourseMate 已登录。
+- 按 [ADR-0009](../adr/0009-verify-access-token-locally.md)，网站用 `getClaims()` 验证访问令牌，再通过 `get_member_context` 核对账号、学校与开放域名。访问令牌有效期设为 900 秒，远程撤销后已签发的令牌可能在到期前仍有效。
+- 按 [ADR-0011](../adr/0011-password-sign-in-with-monthly-email-reverification.md)，需要重新验证邮箱时必须重新使用验证码登录。停用账号只能使用受限流程，不能进入主应用。
 - 认证模块与 `src/proxy.ts` 必须复用同一成员会话判断；没有可信绑定的 Auth 会话不得返回 `already_signed_in` 或访问受保护页面。
 - 会话默认持久保存；关闭浏览器后再次访问仍保持登录，除非主动退出、会话失效或被后台撤销。
 - 网站使用安全 Cookie，并由服务端刷新 Supabase 会话。
