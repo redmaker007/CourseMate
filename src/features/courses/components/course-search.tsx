@@ -43,7 +43,7 @@ export function CourseSearch({
                     <span className="text-base font-bold text-ink">{course.code}</span>
                     <span className="text-xs text-muted">{MATCH_LABELS[course.matchKind]}</span>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-sm text-ink">{course.title}</p>
+                  <p className="mt-0.5 break-words text-sm text-ink">{course.title}</p>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-xs text-muted">
                       {formatTerm(course.term)}

@@ -2,10 +2,11 @@
 
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { courseDetailPath } from "../course-identifiers";
-import { requestCourseSuggestions, type CourseSuggestionResponse } from "../course-suggestion-request";
+import { useCourseSuggestions } from "../use-course-suggestions";
+import type { CourseSuggestionResponse } from "../course-suggestion-request";
 
 type Suggestion = CourseSuggestionResponse["suggestions"][number];
 
@@ -13,40 +14,13 @@ export function CourseSearchForm({ initialQuery, schoolId }: { initialQuery: str
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const moveCaret = useRef(false);
-  const generation = useRef(0);
   const listId = useId();
   const [value, setValue] = useState(initialQuery);
-  const [open, setOpen] = useState(false);
+  const { open, request, result, resetSuggestions } = useCourseSuggestions(value, schoolId);
   const [selectedIndex, setSelectedIndex] = useState(-1);
-  const [result, setResult] = useState<CourseSuggestionResponse | "failed" | null>(null);
   const query = value.trim();
-  const request = open && query.length && Array.from(query).length <= 120 ? value : "";
   const options = result && result !== "failed" ? result.suggestions : [];
   const hasOptions = Boolean(request && options.length);
-
-  useEffect(() => {
-    if (!request) return;
-    const controller = new AbortController();
-    const attempt = generation.current;
-    const timer = window.setTimeout(async () => {
-      try {
-        const next = await requestCourseSuggestions(request, controller.signal);
-        if (controller.signal.aborted || generation.current !== attempt) return;
-        if (next.schoolId !== schoolId) {
-          setOpen(false);
-          router.refresh();
-          return;
-        }
-        setResult(next);
-      } catch {
-        if (!controller.signal.aborted && generation.current === attempt) setResult("failed");
-      }
-    }, 200);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [request, router, schoolId]);
 
   useLayoutEffect(() => {
     if (!moveCaret.current) return;
@@ -55,10 +29,8 @@ export function CourseSearchForm({ initialQuery, schoolId }: { initialQuery: str
   }, [value]);
 
   function close() {
-    generation.current++;
-    setOpen(false);
+    resetSuggestions(false);
     setSelectedIndex(-1);
-    setResult(null);
   }
 
   function choose(option: Suggestion) {
@@ -94,7 +66,7 @@ export function CourseSearchForm({ initialQuery, schoolId }: { initialQuery: str
     if (!hasOptions) {
       if (!open && query) {
         event.preventDefault();
-        setOpen(true);
+        resetSuggestions(true);
       }
       return;
     }
@@ -127,13 +99,11 @@ export function CourseSearchForm({ initialQuery, schoolId }: { initialQuery: str
           name="q"
           onBlur={close}
           onChange={(event) => {
-            generation.current++;
+            resetSuggestions(true);
             setValue(event.target.value);
             setSelectedIndex(-1);
-            setResult(null);
-            setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => resetSuggestions(true)}
           onKeyDown={handleKeys}
           placeholder="课号、缩写或名称，例如 CS 540、stats"
           ref={input}

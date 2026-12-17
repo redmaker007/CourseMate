@@ -90,14 +90,14 @@ export function IconButton({ label, glyph, onPress, disabled, large }: {
 }
 
 /** 列表行：左侧头像或图标，中间标题和说明，右侧角标或附注。 */
-export function Row({ title, detail, detailLines = 2, leading, trailing, onPress, disabled, strong, label }: {
-  title: string; detail?: string; detailLines?: number; leading?: ReactNode; trailing?: ReactNode; onPress?: () => void;
+export function Row({ title, titleLines = 1, detail, detailLines = 2, leading, trailing, onPress, disabled, strong, label }: {
+  title: string; titleLines?: number; detail?: string; detailLines?: number; leading?: ReactNode; trailing?: ReactNode; onPress?: () => void;
   disabled?: boolean; strong?: boolean; label?: string;
 }) {
   const body = <>
     {leading}
     <View style={styles.rowText}>
-      <Text numberOfLines={1} style={[styles.rowTitle, strong && styles.bold]}>{title}</Text>
+      <Text numberOfLines={titleLines} style={[styles.rowTitle, strong && styles.bold]}>{title}</Text>
       {detail ? <Text numberOfLines={detailLines} style={styles.small}>{detail}</Text> : null}
     </View>
     {trailing}

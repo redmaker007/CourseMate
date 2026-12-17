@@ -27,15 +27,15 @@ function Dot({ color }: { color: string }) {
   return <View style={[styles.dot, { backgroundColor: color }]} />;
 }
 
-function CourseRows({ list, colorOf, select, empty }: {
-  list: PageList<CourseRow>; colorOf: (id: string) => string; select: (id: string) => void; empty: string;
+function CourseRows({ list, colorOf, select, empty, fullTitle = false }: {
+  list: PageList<CourseRow>; colorOf: (id: string) => string; select: (id: string) => void; empty: string; fullTitle?: boolean;
 }) {
   return <>
     {list.error ? <Notice error>{list.error}</Notice> : null}
     {list.busy && !list.items.length ? <SkeletonRows /> : null}
     {!list.busy && !list.error && !list.items.length ? <Notice>{empty}</Notice> : null}
     {list.items.map(course => <Row key={course.id} label={course.code + ' ' + course.title + (course.codeSuggestion ? '，课号建议' : '')} onPress={() => select(course.id)}
-      leading={<Dot color={colorOf(course.id)} />} title={course.code + '  ' + course.title}
+      leading={<Dot color={colorOf(course.id)} />} title={course.code + '  ' + course.title} titleLines={fullTitle ? 0 : 1}
       detail={[course.term, course.joined ? '已加入' : '', course.codeSuggestion ? '课号建议' : '',
         course.memberCount === undefined ? '' : course.memberCount + ' 位成员'].filter(Boolean).join(' · ')} />)}
     {list.hasMore ? <Action label="加载更多" secondary disabled={list.busy} onPress={list.more} /> : null}
@@ -48,7 +48,7 @@ function OtherCourses({ api, phrase, colorOf, select }: {
   const load = useCallback((offset: number) =>
     phrase ? api.search(phrase, offset) : api.list('archived', offset), [api, phrase]);
   const list = usePage<CourseRow>(load, courseKey);
-  return <CourseRows list={list} colorOf={colorOf} select={select} empty={phrase ? '没有匹配的课程。' : '还没有归档课程。'} />;
+  return <CourseRows list={list} colorOf={colorOf} select={select} fullTitle={!!phrase} empty={phrase ? '没有匹配的课程。' : '还没有归档课程。'} />;
 }
 
 /** 课表首页：搜课入口 + 已加入课程。joined 由外层持有，课程栏共用同一份数据。 */

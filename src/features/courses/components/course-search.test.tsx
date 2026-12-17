@@ -29,6 +29,15 @@ it.each([false, true])("点选搜索结果打开课程详情，已加入=%s", (j
   expect(screen.queryByRole("button", { name: "加入课程" })).toBeNull();
 });
 
+it("提交后的长课名允许完整换行", () => {
+  const title = "Introduction to the Theory and Design of Programming Languages";
+  render(<CourseSearch schoolId="uw-madison" query="cs538" results={[{
+    id: "course-538", schoolId: "uw-madison", code: "COMP SCI 538", title,
+    term: "2026-fall", joined: false, matchKind: "exact_code", memberCount: 0,
+  }]} />);
+  expect(screen.getByText(title).className).not.toMatch(/line-clamp|truncate/);
+});
+
 const subjectResponse = (code = "COMP SCI", schoolId = "uw-madison") => Response.json({
   status: "ok", schoolId, currentTerm: "2026-fall", stage: "subject",
   suggestions: [{ code, matchKind: "subject_prefix" }],
