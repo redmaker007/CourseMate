@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { SchoolTestBanner } from "@/features/admin/components/school-test-banner";
 import { getCurrentMember } from "@/features/auth/session";
 import { joinCourseAction } from "@/features/courses/actions";
+import { CourseInfoPanel } from "@/features/courses/components/course-info-panel";
 import { getCourseDetail } from "@/features/courses/queries";
 import { formatTerm } from "@/features/courses/term-label";
 
@@ -41,6 +42,11 @@ export default async function CourseDetailPage({
               {course.archived ? " · 已归档" : ""}
             </p>
           </header>
+          {course.info ? (
+            <div className="overflow-hidden rounded-lg border border-line [&>section]:border-b-0">
+              <CourseInfoPanel info={course.info} />
+            </div>
+          ) : null}
           {courseAction === "failed" && !course.joined ? (
             <p role="alert" className="text-sm text-badge">暂时无法加入课程，请刷新后重试。</p>
           ) : null}

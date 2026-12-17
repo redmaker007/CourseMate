@@ -87,7 +87,7 @@ export async function searchAvailableCourses(
 
 export async function getCourseDetail(member: CurrentMember, courseId: string) {
   const supabase = await createClient();
-  return getSupabaseCourseDetail(supabase, member, courseId, { scope: "current" });
+  return getSupabaseCourseDetail(supabase, member, courseId, { scope: "current", includeInfo: true });
 }
 
 async function loadDashboardCourses(

@@ -37,10 +37,10 @@ describe("course Server Actions", () => {
     boundary.create.mockResolvedValue(operations);
   });
 
-  it("加入后返回刷新过的课程详情", async () => {
+  it("加入成功后直接进课程群聊，并刷新课表、详情和课程页", async () => {
     operations.joinCourse.mockResolvedValue({ status: "joined" });
     await expect(joinCourseAction(COURSE_ID)).rejects.toThrow(
-      `NEXT_REDIRECT:/courses/${COURSE_ID}/details`,
+      `NEXT_REDIRECT:/courses/${COURSE_ID}`,
     );
     expect(operations.joinCourse).toHaveBeenCalledWith(COURSE_ID);
     expect(cache.revalidatePath).toHaveBeenCalledWith("/dashboard");

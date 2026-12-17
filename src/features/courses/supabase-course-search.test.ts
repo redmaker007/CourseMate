@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Database } from "@/types/database";
 
-import { createSupabaseCourseSearch } from "./supabase-course-search";
+import { codePrefixUpperBound, createSupabaseCourseSearch } from "./supabase-course-search";
 
 type Row = {
   id: string;
@@ -20,6 +20,7 @@ type Row = {
  */
 function fakeSupabase(rows: Row[]) {
   const likeQueries: string[] = [];
+  const ranges: [string, string, string][] = [];
   const exactQueries: string[][] = [];
   const from = (table: string) => {
     if (table !== "courses") throw new Error(`Unexpected table: ${table}`);
@@ -55,6 +56,22 @@ function fakeSupabase(rows: Row[]) {
         filters.push((row) => regex.test(row[column] ?? ""));
         return builder;
       },
+      gte: (column: keyof Row, value: string) => {
+        ranges.push(["gte", String(column), value]);
+        filters.push((row) => (row[column] ?? "") >= value);
+        return builder;
+      },
+      lt: (column: keyof Row, value: string) => {
+        ranges.push(["lt", String(column), value]);
+        filters.push((row) => (row[column] ?? "") < value);
+        return builder;
+      },
+      not: (column: keyof Row, operator: string, pattern: string) => {
+        if (operator !== "match") throw new Error(`Unexpected not filter: ${operator}`);
+        const regex = new RegExp(pattern);
+        filters.push((row) => !regex.test(row[column] ?? ""));
+        return builder;
+      },
       order: () => builder,
       limit: (value: number) => {
         limit = value;
@@ -71,7 +88,7 @@ function fakeSupabase(rows: Row[]) {
     };
     return builder;
   };
-  return { client: { from } as unknown as SupabaseClient<Database>, likeQueries, exactQueries };
+  return { client: { from } as unknown as SupabaseClient<Database>, likeQueries, exactQueries, ranges };
 }
 
 const rowsFor = (schoolId: string, subject: string, count: number): Row[] =>
@@ -99,7 +116,32 @@ function compSci(number: string, scope: Partial<Pick<Row, "school_id" | "term">>
   };
 }
 
+describe("codePrefixUpperBound", () => {
+  it("把最后一个能进位的字符换成字母表里的下一个，末尾的 Z 截掉", () => {
+    expect(codePrefixUpperBound("S")).toBe("T");
+    expect(codePrefixUpperBound("CS5")).toBe("CS6");
+    expect(codePrefixUpperBound("EC9")).toBe("ECA");
+    expect(codePrefixUpperBound("AZ")).toBe("B");
+    expect(codePrefixUpperBound("ZZ")).toBeNull();
+  });
+
+  it("前缀含规范化之外的字符时不给上界", () => {
+    expect(codePrefixUpperBound("cs")).toBeNull();
+    expect(codePrefixUpperBound("C S")).toBeNull();
+    expect(codePrefixUpperBound("")).toBeNull();
+  });
+});
+
 describe("createSupabaseCourseSearch", () => {
+  it("课号前缀查询带上索引范围，结果与只用 like 一致", async () => {
+    const rows = [...rowsFor("uw-madison", "COMP SCI", 3), ...rowsFor("uw-madison", "COMM ARTS", 2), ...rowsFor("uw-madison", "CHEM", 2), ...rowsFor("uw-madison", "ZOOLOGY", 1)];
+    const { client, ranges } = fakeSupabase(rows);
+    const result = await createSupabaseCourseSearch(client, "2026-fall").searchCourses("uw-madison", "COMP SCI");
+    expect(result.map(({ code }) => code)).toEqual(["COMP SCI 100", "COMP SCI 101", "COMP SCI 102"]);
+    expect(ranges).toContainEqual(["gte", "code_normalized", "COMPSCI"]);
+    expect(ranges).toContainEqual(["lt", "code_normalized", "COMPSCJ"]);
+  });
+
   it("保留课号前缀，再按键盘相邻键顺序列出同校同学期的建议", async () => {
     const codes = ["556", "558", "547", "567", "557A"];
     const rows = codes.map((number) => compSci(number));

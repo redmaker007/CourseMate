@@ -48,6 +48,20 @@ it("未加入时显示加入按钮，打开详情只读取课程状态", async (
   expect(boundary.joinCourseAction).not.toHaveBeenCalled();
 });
 
+it("目录有这门课时显示学分与简介，没有时不留空框", async () => {
+  boundary.getCourseDetail.mockResolvedValue({ course: { ...course, info: {
+    credits: "3", requisites: null, typicallyOffered: "Fall, Spring", description: "Operating systems.",
+  } } });
+  render(await CourseDetailPage({ params, searchParams }));
+  expect(screen.getByRole("region", { name: "课程简介" })).toBeTruthy();
+  expect(screen.getByText("3 学分 · 通常开课：Fall, Spring")).toBeTruthy();
+  cleanup();
+
+  boundary.getCourseDetail.mockResolvedValue({ course: { ...course, info: null } });
+  render(await CourseDetailPage({ params, searchParams }));
+  expect(screen.queryByRole("region", { name: "课程简介" })).toBeNull();
+});
+
 it("已加入时显示独立群聊入口", async () => {
   boundary.getCourseDetail.mockResolvedValue({ course: { ...course, joined: true, canJoin: false } });
   render(await CourseDetailPage({ params, searchParams }));

@@ -24,7 +24,8 @@ export async function joinCourseAction(courseId: string) {
   revalidatePath("/dashboard");
   revalidatePath(detailPath);
   revalidatePath(`/courses/${courseId}`);
-  redirect(detailPath);
+  // 加课的目的就是进群聊：成功后直接进课程页，失败才留在详情页提示重试。
+  redirect(`/courses/${courseId}`);
 }
 
 export async function leaveCourseAction(courseId: string) {

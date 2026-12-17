@@ -24,6 +24,26 @@ export async function getSupabaseCurrentTerm(supabase: SupabaseClient<Database>,
   return data?.current_term ?? null;
 }
 
+const CODE_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * 课号前缀的排序上界：以 prefix 开头的规范化课号都小于它。没有上界（全是 Z）时返回 null。
+ *
+ * 只有 like 时，带 order by code_normalized 的查询会改走 (school_id, code_normalized, term)
+ * 唯一索引、从本校第一门课一路扫到前缀处：2026-12 生产 UMich 搜「S」要过滤掉 1.8 万行、约 80ms，
+ * 学科联想一次输入最多连查 8 轮。补上范围条件后两个索引都能直接定位，同一查询约 5ms。
+ * 规范化课号只含 0-9、A-Z，生产库 en_US 排序与字节序对全部 34,509 个课号一致（12-17 核对），
+ * 范围条件只用来缩小扫描，结果仍由 like 判定。
+ */
+export function codePrefixUpperBound(prefix: string) {
+  if (!/^[A-Z0-9]+$/.test(prefix)) return null;
+  for (let index = prefix.length - 1; index >= 0; index -= 1) {
+    const position = CODE_ALPHABET.indexOf(prefix[index]);
+    if (position < CODE_ALPHABET.length - 1) return prefix.slice(0, index) + CODE_ALPHABET[position + 1];
+  }
+  return null;
+}
+
 export async function getCourseSuggestions(
   supabase: SupabaseClient<Database>,
   schoolId: string,
@@ -48,6 +68,10 @@ export function createSupabaseCourseSearch(supabase: SupabaseClient<Database>, c
       const results = await Promise.all([
         ...codePrefixes.map(prefix => {
           const query = scoped(schoolId, term).like("code_normalized", `${prefix}%`);
+          // 过滤方法在同一个查询对象上追加条件，不需要接住返回值。
+          if (/^[A-Z0-9]+$/.test(prefix)) query.gte("code_normalized", prefix);
+          const upper = codePrefixUpperBound(prefix);
+          if (upper) query.lt("code_normalized", upper);
           if (excludeSubjects.length) {
             query.not("code_normalized", "match", "^(" + excludeSubjects.join("|") + ")[0-9]+[A-Z]*$");
           }
