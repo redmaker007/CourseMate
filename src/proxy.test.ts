@@ -116,6 +116,19 @@ describe("proxy member session", () => {
     expect(supabaseBoundary.incomingCookies).toEqual([]);
   });
 
+  it.each(["/api/messages/abc", "/api/courses/abc/messages"])(
+    "网页消息接口 %s 会话失效时返回 JSON，并保留刷新后的 Cookie 和缓存头",
+    async (path) => {
+      supabaseBoundary.memberBinding = null;
+      const response = await proxy(new NextRequest("https://coursemate.example" + path));
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: "unauthorized" });
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.cookies.get("sb-session")?.value).toBe("refreshed-session");
+      expect(response.headers.get("cache-control")).toContain("no-store");
+    },
+  );
+
   it("相似路径不能绕过网站保护", async () => {
     supabaseBoundary.authUser = null;
     const response = await proxy(new NextRequest("https://coursemate.example/api/mobile/v10/session"));

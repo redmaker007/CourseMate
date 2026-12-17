@@ -105,7 +105,7 @@ export function ChatWorkspace({
   );
   const lastMarkedRef = useRef<string | null>(null);
   const markingRef = useRef<string | null>(null);
-  const latestMessageId = sync.messages.at(-1)?.id;
+  const latestMessageId = sync.syncedThrough;
   const bodyLength = Array.from(body.trim()).length;
   const bodyInvalid = bodyLength < 1 || bodyLength > 4000;
   const visibleAttempts = attempts.filter((attempt) => !sync.messages.some(
@@ -190,7 +190,7 @@ export function ChatWorkspace({
           {otherDisplayName}
         </h1>
         <span className="ml-auto shrink-0 text-xs text-muted">
-          {sync.connected ? "实时连接" : "正在同步"}
+          {sync.sessionExpired ? "登录已失效，请重新登录" : sync.connected ? "实时连接" : "正在同步"}
         </span>
         {otherMemberId ? (
           <Link

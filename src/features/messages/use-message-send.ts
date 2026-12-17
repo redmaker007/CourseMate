@@ -46,7 +46,7 @@ export function useMessageSend<T, S extends SendState<T>>({
     }
   }, []);
 
-  const formAction = useCallback((formData: FormData) => {
+  const send = useCallback((formData: FormData, isRetry: boolean) => {
     const clientMessageId = String(
       formData.get("clientMessageId") || crypto.randomUUID(),
     );
@@ -58,7 +58,7 @@ export function useMessageSend<T, S extends SendState<T>>({
       ...current.filter((attempt) => attempt.clientMessageId !== clientMessageId),
       { clientMessageId, body, status: "sending" },
     ]);
-    onStart();
+    if (!isRetry) onStart();
     const timeoutHandle = setTimeout(() => {
       timeoutHandles.current.delete(timeoutHandle);
       if (requestVersions.current.get(clientMessageId) !== requestVersion) return;
@@ -116,6 +116,8 @@ export function useMessageSend<T, S extends SendState<T>>({
       });
   }, [action, onSaved, onStart, state]);
 
+  const formAction = useCallback((formData: FormData) => send(formData, false), [send]);
+
   const retry = useCallback((clientMessageId: string) => {
     const attempt = attempts.find(
       (candidate) => candidate.clientMessageId === clientMessageId,
@@ -131,8 +133,8 @@ export function useMessageSend<T, S extends SendState<T>>({
     }
     formData.set("clientMessageId", attempt.clientMessageId);
     formData.set("body", attempt.body);
-    formAction(formData);
-  }, [attempts, fixedFields, formAction, pending]);
+    send(formData, true);
+  }, [attempts, fixedFields, send, pending]);
 
   return { attempts, formAction, pending, retry, state };
 }

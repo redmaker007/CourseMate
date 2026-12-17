@@ -41,6 +41,7 @@ export function CourseChat({
   reportAction,
 }: CourseChatProps) {
   const {
+    sessionExpired,
     connected,
     hasOlderMessages,
     loadOlder,
@@ -102,11 +103,13 @@ export function CourseChat({
         aria-live="polite"
         className="shrink-0 border-b border-line bg-card px-4 py-1 text-xs text-muted"
       >
-        {archived
-          ? "课程已归档，聊天记录仅供查看。"
-          : connected
-            ? "实时连接已建立"
-            : "实时连接中断，页面可见时将自动轮询新消息。"}
+        {sessionExpired
+          ? "登录已失效，请重新登录"
+          : archived
+            ? "课程已归档，聊天记录仅供查看。"
+            : connected
+              ? "实时连接已建立"
+              : "实时连接中断，页面可见时将自动轮询新消息。"}
       </p>
 
       <ol
@@ -150,7 +153,7 @@ export function CourseChat({
                 footer={
                   <span className="mt-0.5 flex items-center gap-2 text-xs text-chat-meta">
                     {attempt.status === "sending" ? "发送中" : "发送失败"}
-                    {attempt.status === "failed" ? (
+                    {attempt.retryable ? (
                       <button
                         className="font-semibold text-badge underline"
                         onClick={() => retry(attempt.clientMessageId)}

@@ -26,8 +26,16 @@ export function useMessageSync<T extends { id: MessageId }>({
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const messagesRef = useRef(initialMessages);
+  // 发送回执可以抢先显示，但只有服务端连续分页能推进补拉和已读位置。
+  const afterRef = useRef<MessageId | null>(initialMessages.at(-1)?.id ?? defaultAfter);
+  const [syncedThrough, setSyncedThrough] = useState<T["id"] | undefined>(
+    initialMessages.at(-1)?.id,
+  );
+  const clearedRef = useRef<string | null>(null);
   const syncingRef = useRef<Promise<boolean> | null>(null);
   const resyncRequestedRef = useRef(false);
+  const earliestInsertRef = useRef<bigint | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [connected, setConnected] = useState(false);
   const [visible, setVisible] = useState(
     () =>
@@ -39,21 +47,28 @@ export function useMessageSync<T extends { id: MessageId }>({
   );
   const [loadingOlder, setLoadingOlder] = useState(false);
 
-  const replaceMessages = useCallback((next: T[], hasOlder = false) => {
-    messagesRef.current = next;
-    setMessages(next);
-    setHasOlderMessages(hasOlder);
+  const clearThrough = useCallback((id: string) => {
+    const boundary = BigInt(id);
+    if (clearedRef.current !== null && boundary <= BigInt(clearedRef.current)) return;
+    clearedRef.current = id;
+    if (afterRef.current === null || boundary >= BigInt(afterRef.current)) {
+      afterRef.current = id;
+      setSyncedThrough(undefined);
+    }
+    messagesRef.current = messagesRef.current.filter((row) => BigInt(row.id) > boundary);
+    setMessages(messagesRef.current);
+    setHasOlderMessages(false);
   }, []);
-
-  const filterMessages = useCallback(
-    (predicate: (message: T) => boolean) =>
-      replaceMessages(messagesRef.current.filter(predicate)),
-    [replaceMessages],
-  );
 
   const mergeIncoming = useCallback(
     (incoming: T[]) => {
-      const next = merge(messagesRef.current, incoming);
+      // 历史页、增量页和发送回执都可能晚于清除请求返回。
+      const cleared = clearedRef.current;
+      const visibleRows = cleared === null
+        ? incoming
+        : incoming.filter((row) => BigInt(row.id) > BigInt(cleared));
+      if (!visibleRows.length) return;
+      const next = merge(messagesRef.current, visibleRows);
       messagesRef.current = next;
       setMessages(next);
     },
@@ -78,22 +93,38 @@ export function useMessageSync<T extends { id: MessageId }>({
       try {
         do {
           resyncRequestedRef.current = false;
-          let after = messagesRef.current.at(-1)?.id ?? defaultAfter;
+          // 并发事务可能先提交较大的 ID。实时通知只提示补拉起点，正文仍由接口授权。
+          const hint = earliestInsertRef.current;
+          let cursor = afterRef.current;
+          if (hint !== null && cursor !== null && hint <= BigInt(cursor) &&
+              (clearedRef.current === null || hint > BigInt(clearedRef.current)) &&
+              !messagesRef.current.some((row) => BigInt(row.id) === hint)) {
+            cursor = hint === BigInt(1) ? defaultAfter : String(hint - BigInt(1));
+          }
+          earliestInsertRef.current = null;
           let hasMore = true;
           while (hasMore) {
-            const response = await fetch(pageUrl("after", after), {
+            const response = await fetch(pageUrl("after", cursor), {
               cache: "no-store",
             });
-            if (!response.ok) return false;
+            if (!response.ok) {
+              if (response.status === 401) setSessionExpired(true);
+              return false;
+            }
+            setSessionExpired(false);
             const payload = (await response.json()) as {
               messages: T[];
               hasMore: boolean;
             };
             mergeIncoming(payload.messages);
+            const latest = payload.messages.at(-1)?.id;
+            if (latest === undefined || (cursor !== null && BigInt(latest) <= BigInt(cursor))) break;
+            cursor = latest;
+            if (afterRef.current === null || BigInt(latest) > BigInt(afterRef.current)) {
+              afterRef.current = latest;
+              setSyncedThrough(latest);
+            }
             hasMore = payload.hasMore;
-            const latest = messagesRef.current.at(-1)?.id ?? defaultAfter;
-            if (payload.messages.length === 0 || latest === after) break;
-            after = latest;
           }
         } while (resyncRequestedRef.current);
         return true;
@@ -110,18 +141,25 @@ export function useMessageSync<T extends { id: MessageId }>({
   const loadOlder = useCallback(async () => {
     const before = messagesRef.current[0]?.id;
     if (before === undefined) return;
+    const clearedAtStart = clearedRef.current;
     setLoadingOlder(true);
     try {
       const response = await fetch(pageUrl("before", before), {
         cache: "no-store",
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status === 401) setSessionExpired(true);
+        return;
+      }
+      setSessionExpired(false);
       const payload = (await response.json()) as {
         messages: T[];
         hasMore: boolean;
       };
       mergeIncoming(payload.messages);
-      setHasOlderMessages(payload.hasMore);
+      if (clearedAtStart === clearedRef.current) setHasOlderMessages(payload.hasMore);
+    } catch {
+      // 网络失败时保留历史入口，允许重试。
     } finally {
       setLoadingOlder(false);
     }
@@ -139,7 +177,17 @@ export function useMessageSync<T extends { id: MessageId }>({
           table: "messages",
           filter: `conversation_id=eq.${conversationId}`,
         },
-        () => void backfill(),
+        (payload) => {
+          const id = payload?.new?.id;
+          if ((typeof id === "string" && /^[1-9]\d{0,18}$/.test(id)) ||
+              (Number.isSafeInteger(id) && id > 0)) {
+            const hint = BigInt(id);
+            if (earliestInsertRef.current === null || hint < earliestInsertRef.current) {
+              earliestInsertRef.current = hint;
+            }
+          }
+          void backfill();
+        },
       )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
@@ -196,12 +244,13 @@ export function useMessageSync<T extends { id: MessageId }>({
   return {
     backfill,
     connected,
-    filterMessages,
+    clearThrough,
     hasOlderMessages,
     loadOlder,
     loadingOlder,
     mergeIncoming,
     messages,
-    replaceMessages,
+    sessionExpired,
+    syncedThrough,
   };
 }

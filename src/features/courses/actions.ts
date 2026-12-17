@@ -101,7 +101,12 @@ export async function sendCourseMessageAction(
         ...attempt,
       };
     case "unauthenticated":
+      return { status: "invalid", message: "请登录并完成个人资料。", ...attempt };
     case "not_available":
+    case "not_allowed":
+      return { status: "invalid", message: "当前课程会话不可发送消息。", ...attempt };
+    case "idempotency_conflict":
+      return { status: "invalid", message: "发送内容已改变，请作为新消息发送。", ...attempt };
     case "temporarily_unavailable":
       return {
         status: "unavailable",
