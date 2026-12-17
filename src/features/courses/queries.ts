@@ -12,6 +12,7 @@ import {
 import { readCourseInfoById } from "./course-info";
 import { mapCourseMembers, readCourseMemberRelationships, type CourseMemberView } from "./course-members";
 import type { SyncedCourseMessage } from "./message-sync";
+import { getSupabaseCourseDetail } from "./supabase-course-detail";
 import { createSupabaseCourseSearch } from "./supabase-course-search";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -82,6 +83,11 @@ export async function searchAvailableCourses(
     joined: joinedIds.has(course.id),
     memberCount: counts ? (counts.get(course.id) ?? 0) : null,
   }));
+}
+
+export async function getCourseDetail(member: CurrentMember, courseId: string) {
+  const supabase = await createClient();
+  return getSupabaseCourseDetail(supabase, member, courseId, { scope: "current" });
 }
 
 async function loadDashboardCourses(

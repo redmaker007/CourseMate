@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Action, Avatar, IconButton, Loading, Notice, Page, Row, Section, Segments, SkeletonRows, theme } from '../ui';
 import { messageFor } from './api';
-import type { Classmate, CourseDetail, CoursesApi } from './courses-api';
+import type { Classmate, CourseDetail, CourseSuggestions, CoursesApi } from './courses-api';
 import { courseColor, personColor } from './course-style';
 import { useResume } from './lifecycle';
 import { usePage } from './resource';
 
 export type OpenChat = (id: string, title: string, subtitle?: string, memberId?: string) => void;
 export type CourseRow = {
-  id: string; code: string; title: string; term: string; joined?: boolean; memberCount?: number;
+  id: string; code: string; title: string; term: string; joined?: boolean; memberCount?: number; codeSuggestion?: boolean;
 };
+type OpenCourse = (id: string, scope?: 'current') => void;
 type PageList<T> = ReturnType<typeof usePage<T>>;
 const courseKey = (item: CourseRow) => item.id;
 
@@ -33,9 +34,9 @@ function CourseRows({ list, colorOf, select, empty }: {
     {list.error ? <Notice error>{list.error}</Notice> : null}
     {list.busy && !list.items.length ? <SkeletonRows /> : null}
     {!list.busy && !list.error && !list.items.length ? <Notice>{empty}</Notice> : null}
-    {list.items.map(course => <Row key={course.id} label={course.code + ' ' + course.title} onPress={() => select(course.id)}
+    {list.items.map(course => <Row key={course.id} label={course.code + ' ' + course.title + (course.codeSuggestion ? '，课号建议' : '')} onPress={() => select(course.id)}
       leading={<Dot color={colorOf(course.id)} />} title={course.code + '  ' + course.title}
-      detail={[course.term, course.joined ? '已加入' : '',
+      detail={[course.term, course.joined ? '已加入' : '', course.codeSuggestion ? '课号建议' : '',
         course.memberCount === undefined ? '' : course.memberCount + ' 位成员'].filter(Boolean).join(' · ')} />)}
     {list.hasMore ? <Action label="加载更多" secondary disabled={list.busy} onPress={list.more} /> : null}
   </>;
@@ -52,13 +53,63 @@ function OtherCourses({ api, phrase, colorOf, select }: {
 
 /** 课表首页：搜课入口 + 已加入课程。joined 由外层持有，课程栏共用同一份数据。 */
 export function CoursesHome({ api, joined, select, focusSearch }: {
-  api: CoursesApi; joined: PageList<CourseRow>; select: (id: string) => void; focusSearch: number;
+  api: CoursesApi; joined: PageList<CourseRow>; select: OpenCourse; focusSearch: number;
 }) {
   const [scope, setScope] = useState<'current' | 'archived'>('current');
   const [input, setInput] = useState('');
   const [phrase, setPhrase] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggestions, setSuggestions] = useState<CourseSuggestions | 'failed' | null>(null);
   const search = useRef<ComponentRef<typeof TextInput>>(null);
+  const moveCaretToEnd = useRef(false);
+  const suggestionGeneration = useRef(0);
+  const suggestionQuery = showSuggestions && input.trim() ? input : '';
   useEffect(() => { if (focusSearch) search.current?.focus(); }, [focusSearch]);
+
+  useEffect(() => {
+    if (!suggestionQuery) return;
+    const attempt = suggestionGeneration.current;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api.suggest(suggestionQuery);
+        // 请求层在成员会话作用域变化时拒绝旧响应，仍在前台时以最新有效查询的学校为准。
+        if (active && attempt === suggestionGeneration.current) setSuggestions(result);
+      } catch {
+        if (active && attempt === suggestionGeneration.current) setSuggestions('failed');
+      }
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [api, suggestionQuery]);
+
+  useLayoutEffect(() => {
+    if (!moveCaretToEnd.current) return;
+    moveCaretToEnd.current = false;
+    search.current?.setSelection(input.length, input.length);
+  }, [input]);
+
+  function closeSuggestions() {
+    suggestionGeneration.current += 1;
+    setShowSuggestions(false);
+    setSuggestions(null);
+  }
+
+  function fillSubject(code: string) {
+    const filled = code + ' ';
+    closeSuggestions();
+    if (filled === input) search.current?.setSelection(input.length, input.length);
+    else {
+      moveCaretToEnd.current = true;
+      setInput(filled);
+    }
+  }
+
+  function openSuggestion(id: string) {
+    closeSuggestions();
+    Keyboard.dismiss();
+    select(id, 'current');
+  }
+
   const colorOf = (id: string) => {
     const index = joined.items.findIndex(item => item.id === id);
     return index < 0 ? theme.lineStrong : courseColor(index).bg;
@@ -70,15 +121,39 @@ export function CoursesHome({ api, joined, select, focusSearch }: {
   </View>}>
     <View style={styles.search}>
       <Text style={styles.searchIcon}>⌕</Text>
-      <TextInput ref={search} value={input} maxLength={120} onChangeText={setInput} returnKeyType="search"
+      <TextInput ref={search} value={input} maxLength={120} returnKeyType="search" autoCorrect={false}
         accessibilityLabel="搜索课号或课程名称" placeholder="搜索课号，加入课程群" placeholderTextColor={theme.muted}
-        keyboardAppearance="dark" style={styles.searchInput} onSubmitEditing={() => setPhrase(input.trim())} />
+        keyboardAppearance="dark" style={styles.searchInput}
+        onChangeText={value => {
+          suggestionGeneration.current += 1;
+          moveCaretToEnd.current = false;
+          setInput(value);
+          setSuggestions(null);
+          setShowSuggestions(true);
+        }}
+        onFocus={() => setShowSuggestions(true)} onBlur={closeSuggestions}
+        onSubmitEditing={() => { closeSuggestions(); setPhrase(input.trim()); }} />
       {input ? <Pressable accessibilityRole="button" accessibilityLabel="清除搜索" hitSlop={8}
-        onPress={() => { setInput(''); setPhrase(''); }}><Text style={styles.searchIcon}>✕</Text></Pressable> : null}
+        onPress={() => { closeSuggestions(); setInput(''); setPhrase(''); }}><Text style={styles.searchIcon}>✕</Text></Pressable> : null}
     </View>
+    {suggestionQuery ? <>
+      {suggestions === 'failed' ? <Notice error>暂时无法加载建议，仍可提交搜索。</Notice>
+        : !suggestions ? <Notice>正在加载建议…</Notice>
+          : !suggestions.suggestions.length ? <Notice>没有候选。</Notice> : null}
+      {suggestions && suggestions !== 'failed' && suggestions.stage === 'subject'
+        ? suggestions.suggestions.map(({ code }) => <Row key={code} label={code} title={code} onPress={() => fillSubject(code)} />)
+        : null}
+      {suggestions && suggestions !== 'failed' && suggestions.stage === 'course'
+        ? suggestions.suggestions.map(({ id, code, title, matchKind }) => {
+          const detail = title + (matchKind === 'code_suggestion' ? ' · 课号建议' : '');
+          return <Row key={id} title={code} detail={detail} detailLines={0} label={code + ' · ' + detail}
+            onPress={() => openSuggestion(id)} />;
+        })
+        : null}
+    </> : null}
     {phrase ? <>
       <Section>搜索结果</Section>
-      <OtherCourses key={'search:' + phrase} api={api} phrase={phrase} colorOf={colorOf} select={select} />
+      <OtherCourses key={'search:' + phrase} api={api} phrase={phrase} colorOf={colorOf} select={id => select(id, 'current')} />
     </> : <>
       <Segments value={scope} onChange={setScope} options={{ current: '当前课程', archived: '归档课程' }} />
       {scope === 'current' ? <>
@@ -165,8 +240,8 @@ function Classmates({ api, id, actions }: { api: CoursesApi; id: string; actions
 }
 
 /** 单门课程：课程色横幅、课程群聊入口、加入 / 退出。 */
-export function CourseHome({ api, id, color, openChat, changed, actions }: {
-  api: CoursesApi; id: string; color: string; openChat: OpenChat; changed: () => void; actions: ClassmateActions;
+export function CourseHome({ api, id, scope, color, openChat, changed, actions }: {
+  api: CoursesApi; id: string; scope?: 'current'; color: string; openChat: OpenChat; changed: () => void; actions: ClassmateActions;
 }) {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [working, setWorking] = useState(true);
@@ -191,7 +266,7 @@ export function CourseHome({ api, id, color, openChat, changed, actions }: {
       changed();
     }
     try {
-      const result = await api.detail(id);
+      const result = await api.detail(id, scope);
       if (attempt === generation.current) setCourse(result);
     } catch (problem) {
       if (attempt === generation.current) {
@@ -205,7 +280,7 @@ export function CourseHome({ api, id, color, openChat, changed, actions }: {
       }
       action.current = false;
     }
-  }, [api, id, changed]);
+  }, [api, id, scope, changed]);
 
   useEffect(() => {
     let active = true;

@@ -190,8 +190,8 @@ describe("CourseService.searchCourses", () => {
         calls.push("list");
         return catalog.listCatalogCourses(scope);
       },
-      async findCandidateCourses({ schoolId, term, codePrefixes, titleTerm }) {
-        calls.push(`find:${codePrefixes.join("|")}:${titleTerm}`);
+      async findCandidateCourses({ schoolId, term, codePrefixes, titleTerms }) {
+        calls.push(`find:${codePrefixes.join("|")}:${titleTerms.join("|")}`);
         return COURSES.filter(
           (course) =>
             course.schoolId === schoolId &&
@@ -199,7 +199,7 @@ describe("CourseService.searchCourses", () => {
             (codePrefixes.some((prefix) =>
               course.code.toUpperCase().replace(/[^A-Z0-9]/g, "").startsWith(prefix),
             ) ||
-              course.title.toLowerCase().includes(titleTerm)),
+              titleTerms.some((titleTerm) => course.title.toLowerCase().includes(titleTerm))),
         );
       },
     });

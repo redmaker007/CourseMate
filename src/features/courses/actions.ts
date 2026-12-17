@@ -4,24 +4,27 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import type { CourseMessageActionState } from "./course-action-state";
-import { isUuid } from "./course-identifiers";
+import { courseDetailPath, isUuid } from "./course-identifiers";
 import { createProductionCourseOperations } from "./production-course-operations";
 import { CONTENT_REJECTED_MESSAGE } from "@/features/moderation/content-filter";
 
 export async function joinCourseAction(courseId: string) {
   if (!isUuid(courseId)) redirect("/dashboard?courseAction=invalid");
+  const detailPath = courseDetailPath(courseId);
   let result: Awaited<ReturnType<Awaited<ReturnType<typeof createProductionCourseOperations>>["joinCourse"]>>;
   try {
     const operations = await createProductionCourseOperations();
     result = await operations.joinCourse(courseId);
   } catch {
-    redirect("/dashboard?courseAction=failed");
+    redirect(`${detailPath}?courseAction=failed`);
   }
   if (result.status !== "joined") {
-    redirect("/dashboard?courseAction=failed");
+    redirect(`${detailPath}?courseAction=failed`);
   }
   revalidatePath("/dashboard");
-  redirect(`/courses/${courseId}`);
+  revalidatePath(detailPath);
+  revalidatePath(`/courses/${courseId}`);
+  redirect(detailPath);
 }
 
 export async function leaveCourseAction(courseId: string) {

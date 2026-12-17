@@ -37,13 +37,22 @@ describe("course Server Actions", () => {
     boundary.create.mockResolvedValue(operations);
   });
 
-  it("joins a validated course and redirects to its room", async () => {
+  it("加入后返回刷新过的课程详情", async () => {
     operations.joinCourse.mockResolvedValue({ status: "joined" });
     await expect(joinCourseAction(COURSE_ID)).rejects.toThrow(
-      `NEXT_REDIRECT:/courses/${COURSE_ID}`,
+      `NEXT_REDIRECT:/courses/${COURSE_ID}/details`,
     );
     expect(operations.joinCourse).toHaveBeenCalledWith(COURSE_ID);
     expect(cache.revalidatePath).toHaveBeenCalledWith("/dashboard");
+    expect(cache.revalidatePath).toHaveBeenCalledWith(`/courses/${COURSE_ID}/details`);
+  });
+
+  it("课程已失效时从加入操作返回详情并带错误状态", async () => {
+    operations.joinCourse.mockResolvedValue({ status: "not_available" });
+    await expect(joinCourseAction(COURSE_ID)).rejects.toThrow(
+      `NEXT_REDIRECT:/courses/${COURSE_ID}/details?courseAction=failed`,
+    );
+    expect(cache.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid id before constructing the production boundary", async () => {

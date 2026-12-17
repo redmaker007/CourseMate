@@ -90,7 +90,7 @@ export default async function DashboardPage({
       <div className="flex flex-1 flex-col md:min-h-0 md:flex-row">
         {/* 左侧搜课面板；手机端排在课程上方 */}
         <aside className="border-b border-line bg-panel md:w-[clamp(300px,28vw,380px)] md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r">
-          <CourseSearch query={courseQuery} results={searchResults} />
+          <CourseSearch query={courseQuery} results={searchResults} schoolId={member.schoolId} />
         </aside>
 
         <main className="flex-1 space-y-6 px-4 py-5 md:overflow-y-auto md:px-6">

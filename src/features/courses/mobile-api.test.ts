@@ -23,6 +23,7 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
   let courseTerm: string;
   let catalog: typeof course[];
   let currentSchool: string;
+  let currentTerm: string;
   let dashboardCount: number;
   let calls: { path: string; method: string; body: Record<string, unknown>; authorization: string | null }[];
 
@@ -30,7 +31,7 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     onboarding = true; joined = true; archived = false; failure = null;
     courseSchool = "uw-madison"; courseTerm = "2026-fall"; calls = [];
     catalog = [course];
-    currentSchool = "uw-madison"; dashboardCount = 1;
+    currentSchool = "uw-madison"; currentTerm = "2026-fall"; dashboardCount = 1;
   });
 
   function api() {
@@ -51,7 +52,7 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
               if (name === "user") return json({ user: { id: userId, email, aud: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } });
               if (name === "get_member_context") return json([{ user_id: userId, home_school_id: "uw-madison", enabled_school_id: "uw-madison", current_school_id: currentSchool, onboarding_complete: onboarding, reverification_required: false }]);
               if (failure === "network") return json({ message: "synthetic failure" }, 503);
-              if (name === "school_term_settings") return json([{ current_term: "2026-fall" }]);
+              if (name === "school_term_settings") return json([{ current_term: currentTerm }]);
               if (name === "get_dashboard_courses") {
                 if (!joined || url.searchParams.get("archived") !== `eq.${archived}`) return json([]);
                 const offset = Number(url.searchParams.get("offset") ?? 0);
@@ -64,7 +65,18 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
                 if ((requestedSchool && requestedSchool !== `eq.${courseSchool}`) || (requestedTerm && requestedTerm !== `eq.${courseTerm}`)) return json([]);
                 const offset = Number(url.searchParams.get("offset") ?? 0);
                 const limit = Number(url.searchParams.get("limit") ?? 500);
-                return json(catalog.slice(offset, offset + limit).map(row => ({ ...row, school_id: courseSchool, term: courseTerm })));
+                const code = url.searchParams.get("code_normalized");
+                const excluded = url.searchParams.getAll("code_normalized").find((value) => value.startsWith("not.match."));
+                const title = url.searchParams.get("title");
+                const matches = catalog.filter((row) => {
+                  if (excluded && new RegExp(excluded.slice(10)).test(row.code_normalized)) return false;
+                  if (code?.startsWith("like.")) return row.code_normalized.startsWith(code.slice(5, -1));
+                  if (code?.startsWith("in.(")) return code.slice(4, -1).split(",").includes(row.code_normalized);
+                  if (code?.startsWith("match.")) return new RegExp(code.slice(6)).test(row.code_normalized);
+                  if (title?.startsWith("ilike.%")) return row.title.toLowerCase().includes(title.slice(7, -1));
+                  return true;
+                });
+                return json(matches.slice(offset, offset + limit).map(row => ({ ...row, school_id: courseSchool, term: courseTerm })));
               }
               if (name === "course_members") {
                 if (request.method === "POST") {
@@ -126,9 +138,9 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
 
   it("搜索复用精确课号、前缀优先级并分页，只读取当前学校当前学期", async () => {
     catalog = [
-      { ...course, id: "44444444-4444-4444-8444-444444444444", code: "CS 400B" },
+      { ...course, id: "44444444-4444-4444-8444-444444444444", code: "CS 400B", code_normalized: "CS400B" },
       course,
-      { ...course, id: "55555555-5555-4555-8555-555555555555", code: "CS 400A" },
+      { ...course, id: "55555555-5555-4555-8555-555555555555", code: "CS 400A", code_normalized: "CS400A" },
     ];
     const response = await api()(request("courses/search?q=CS400&limit=1&offset=1"));
     expect(response.status).toBe(200);
@@ -140,11 +152,150 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     expect(params.get("order")).toBe("code_normalized.asc,id.asc");
   });
 
+  it("建议接口按输入阶段返回本校当期的学科和正式课程", async () => {
+    catalog = [
+      { ...course, code: "COMP SCI 537", code_normalized: "COMPSCI537", title: "Introduction to Operating Systems" },
+      { ...course, id: conversationId, code: "COMP SCI 538", code_normalized: "COMPSCI538" },
+    ];
+    const handler = api();
+    const response = await handler(request("courses/suggestions?q=CO"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).toEqual({ status: "ok", schoolId: "uw-madison", currentTerm: "2026-fall", stage: "subject",
+      suggestions: [{ code: "COMP SCI", matchKind: "subject_prefix" }],
+    });
+    expect(await (await handler(request("courses/suggestions?q=cs53"))).json()).toEqual({ status: "ok", schoolId: "uw-madison", currentTerm: "2026-fall", stage: "course",
+      suggestions: [
+        { id: courseId, code: "COMP SCI 537", title: "Introduction to Operating Systems", matchKind: "subject_alias" },
+        { id: conversationId, code: "COMP SCI 538", title: "Programming III", matchKind: "subject_alias" },
+      ],
+    });
+  });
+
+  it("建议接口保留前缀、相邻键组与精确优先，不请求全量课表", async () => {
+    catalog = ["556", "558", "547", "567", "557A"].map((number) => ({
+      ...course, id: `fixture-${number}`, code: `COMP SCI ${number}`, code_normalized: `COMPSCI${number}`,
+    }));
+    const handler = api();
+    const suggest = async (phrase: string) => (await handler(request(`courses/suggestions?q=${encodeURIComponent(phrase)}`))).json();
+    const mixed = await suggest("cs557");
+    expect(mixed.suggestions.map(({ code, matchKind }: { code: string; matchKind: string }) => [code, matchKind])).toEqual([
+      ["COMP SCI 557A", "subject_alias"], ["COMP SCI 567", "code_suggestion"], ["COMP SCI 547", "code_suggestion"],
+      ["COMP SCI 558", "code_suggestion"], ["COMP SCI 556", "code_suggestion"],
+    ]);
+    expect(await suggest("cs0099")).toMatchObject({ stage: "course", suggestions: [] });
+    catalog.push({ ...course, code: "COMP SCI 557", code_normalized: "COMPSCI557" });
+    expect((await suggest("cs557")).suggestions).toMatchObject([
+      { code: "COMP SCI 557", matchKind: "exact_code" }, { code: "COMP SCI 557A", matchKind: "subject_alias" },
+    ]);
+    expect(await suggest("COMP SQI")).toMatchObject({ stage: "subject", suggestions: [{ code: "COMP SCI", matchKind: "subject_suggestion" }] });
+    expect(await suggest("COMP SC 557")).toMatchObject({
+      stage: "course", suggestions: [{ code: "COMP SCI 557", matchKind: "code_suggestion" }],
+    });
+    for (const { method, path } of calls.filter(({ path }) => path.startsWith("/rest/v1/courses?"))) {
+      const params = new URL(path, "https://synthetic.example").searchParams;
+      expect(method).toBe("GET");
+      expect(params.get("school_id")).toBe("eq.uw-madison");
+      expect(params.get("term")).toBe("eq.2026-fall");
+      expect(params.has("code_normalized")).toBe(true);
+      expect(params.has("offset")).toBe(false);
+    }
+  });
+
+  it("建议接口校验成员、学校与学期并返回一致的失败状态", async () => {
+    const handler = api();
+    const path = "courses/suggestions?q=CO";
+    expect((await handler(request(path, undefined, null))).status).toBe(401);
+    onboarding = false;
+    expect(await (await handler(request(path))).json()).toEqual({ status: "onboarding_required" });
+    onboarding = true;
+    for (const query of ["q=", "q=CO&q=CS", "q=CO&schoolId=uw-madison", "q=" + "x".repeat(121)]) {
+      expect((await handler(request(`courses/suggestions?${query}`))).status).toBe(400);
+    }
+    catalog = [{ ...course, code: "COMP SCI 537", code_normalized: "COMPSCI537" }];
+    currentSchool = "umich";
+    expect(await (await handler(request(path))).json()).toMatchObject({ schoolId: "umich", suggestions: [] });
+    currentSchool = "uw-madison";
+    currentTerm = "2027-spring";
+    expect(await (await handler(request(path))).json()).toMatchObject({ currentTerm: "2027-spring", suggestions: [] });
+    failure = "network";
+    const failed = await handler(request(path));
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ status: "temporarily_unavailable" });
+  });
+
+  it("学科前缀的首批候选被一个学科占满时还能发现其他学科", async () => {
+    catalog = Array.from({ length: 120 }, (_, index) => ({
+      ...course, id: "arts-" + index, code: "COM ARTS " + (100 + index), code_normalized: "COMARTS" + (100 + index),
+    }));
+    catalog.push({ ...course, code: "COMP SCI 537", code_normalized: "COMPSCI537" });
+    const response = await api()(request("courses/suggestions?q=CO"));
+    expect(await response.json()).toMatchObject({ stage: "subject", suggestions: [
+      { code: "COM ARTS", matchKind: "subject_prefix" },
+      { code: "COMP SCI", matchKind: "subject_prefix" },
+    ] });
+  });
+
+  it("数字学科可由前缀或一处拼写误差补全，精确学科优先于歧义课号纠错", async () => {
+    catalog = [
+      { ...course, code: "D2L 538", code_normalized: "D2L538" },
+      { ...course, id: conversationId, code: "D 3L", code_normalized: "D3L" },
+    ];
+    const handler = api();
+    for (const [query, matchKind] of [["D2", "subject_prefix"], ["D2M", "subject_suggestion"], ["D2L", "subject_exact"]]) {
+      expect(await (await handler(request("courses/suggestions?q=" + query))).json()).toMatchObject({
+        stage: "subject", suggestions: [{ code: "D2L", matchKind }],
+      });
+    }
+    expect(await (await handler(request("courses/suggestions?q=D%202L"))).json()).toMatchObject({
+      stage: "course", suggestions: [{ code: "D 3L", matchKind: "code_suggestion" }],
+    });
+  });
+
+  it("已识别学科的编号前缀在联想与提交中一致", async () => {
+    catalog = [
+      { ...course, code: "ABC 55", code_normalized: "ABC55" },
+      { ...course, id: conversationId, code: "ABC5D 210", code_normalized: "ABC5D210" },
+    ];
+    const handler = api();
+    expect((await (await handler(request("courses/suggestions?q=ABC%205"))).json()).suggestions.map(({ code }: { code: string }) => code))
+      .toEqual(["ABC 55"]);
+    expect((await (await handler(request("courses/search?q=ABC%205"))).json()).courses.map(({ code }: { code: string }) => code))
+      .toEqual(["ABC 55"]);
+  });
+
+  it("提交课号时返回纠错标记，缺少候选也只查询有界课号", async () => {
+    catalog = [
+      { ...course, id: "44444444-4444-4444-8444-444444444444", code: "COMP SCI 558", code_normalized: "COMPSCI558" },
+      { ...course, code: "COMP SCI 567", code_normalized: "COMPSCI567" },
+    ];
+    const handler = api();
+    const data = await (await handler(request("courses/search?q=cs557"))).json();
+    expect(data.courses.map(({ code, matchKind }: { code: string; matchKind: string }) => [code, matchKind])).toEqual([
+      ["COMP SCI 567", "code_suggestion"], ["COMP SCI 558", "code_suggestion"],
+    ]);
+    expect(await (await handler(request("courses/search?q=cs0099"))).json()).toMatchObject({ courses: [] });
+
+    const courseReads = calls.filter(({ path }) => path.startsWith("/rest/v1/courses?"));
+    expect(courseReads.length).toBeGreaterThan(0);
+    for (const { path, method } of courseReads) {
+      const params = new URL(path, "https://synthetic.example").searchParams;
+      expect(method).toBe("GET");
+      expect(params.get("school_id")).toBe("eq.uw-madison");
+      expect(params.get("term")).toBe("eq.2026-fall");
+      expect(params.has("code_normalized") || params.has("title")).toBe(true);
+      expect(params.has("offset")).toBe(false);
+    }
+  });
+
   it("未加入的本校当前课程可查看，加入后才取得会话，退出立即失去入口", async () => {
     joined = false;
     const handler = api();
     const before = await handler(request(`courses/${courseId}`));
     expect(await before.json()).toMatchObject({ status: "ok", course: { id: courseId, joined: false, conversationId: null, canJoin: true, canLeave: false } });
+    expect(calls.filter(call => call.path.startsWith("/rest/v1/")).every(call =>
+      call.method === "GET" || call.path.startsWith("/rest/v1/rpc/get_member_context"),
+    )).toBe(true);
     expect(await (await handler(request(`courses/${courseId}/join`, {}))).json()).toEqual({ status: "joined" });
     const after = await handler(request(`courses/${courseId}`));
     expect(await after.json()).toMatchObject({ status: "ok", course: { joined: true, conversationId, canJoin: false, canLeave: true } });
@@ -154,6 +305,15 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     expect(insert!.body).toEqual({ course_id: courseId });
     const deletion = calls.find(call => call.method === "DELETE");
     expect(new URL(`https://synthetic.example${deletion!.path}`).searchParams.get("user_id")).toBe(`eq.${userId}`);
+  });
+
+  it("切换学校后再次打开刚才的课程详情时重新校验当前学校", async () => {
+    const handler = api();
+    expect((await handler(request(`courses/${courseId}`))).status).toBe(200);
+    currentSchool = "umich";
+    const response = await handler(request(`courses/${courseId}`));
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ status: "not_available" });
   });
 
   it.each(["", "/join", "/leave"])("跨校课程 %s 不可访问且不写数据", async (action) => {
@@ -174,6 +334,18 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     expect((await handler(request(`courses/${courseId}/leave`, {}))).status).toBe(404);
     joined = false;
     expect((await handler(request(`courses/${courseId}`))).status).toBe(404);
+  });
+
+  it("从搜索打开课程时学期滚动会使旧候选失效，归档列表仍可读取", async () => {
+    const handler = api();
+    expect((await handler(request(`courses/${courseId}?scope=current`))).status).toBe(200);
+    currentTerm = "2027-spring";
+    const stale = await handler(request(`courses/${courseId}?scope=current`));
+    expect(stale.status).toBe(404);
+    expect(await stale.json()).toEqual({ status: "not_available" });
+    expect((await handler(request(`courses/${courseId}`))).status).toBe(200);
+    expect((await handler(request(`courses/${courseId}?scope=current&scope=current`))).status).toBe(400);
+    expect((await handler(request(`courses/${courseId}?scope=archived`))).status).toBe(400);
   });
 
   it("重复加入和写入被拒绝沿用既有失败语义，重复退出不可误报有权限", async () => {
@@ -215,8 +387,9 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
 
   it("课程详情附带目录信息：空白字段归 null，目录读不到时整体为 null", async () => {
     const handler = api();
-    expect((await (await handler(request(`courses/${courseId}`))).json()).course.info)
-      .toEqual({ credits: "3", requisites: null, typicallyOffered: "Fall, Spring", description: "Intermediate programming." });
+    const info = { credits: "3", requisites: null, typicallyOffered: "Fall, Spring", description: "Intermediate programming." };
+    expect((await (await handler(request(`courses/${courseId}`))).json()).course.info).toEqual(info);
+    expect((await (await handler(request(`courses/${courseId}?scope=current`))).json()).course.info).toEqual(info);
     catalog = [{ ...course, code_normalized: "MATH100" }];
     expect((await (await handler(request(`courses/${courseId}`))).json()).course.info).toBeNull();
   });

@@ -31,11 +31,12 @@ async function client(answer: Answer) {
   });
   await auth.restore();
   assert.equal(auth.snapshot().phase, 'signedIn');
-  return { auth, request: studentRequest(api, auth) };
+  return { api, auth, request: studentRequest(api, auth) };
 }
 
 test('课程列表和搜索以服务端分页为准，加退课只发送空对象', async () => {
   let joined = false;
+  const detailScopes: (string | null)[] = [];
   const course = { id: 'course-one', code: 'CS 400', title: 'Programming III', term: '2026-fall' };
   const { request } = await client(async (http, path) => {
     assert.equal(http.headers.get('authorization'), 'Bearer access-one');
@@ -48,7 +49,10 @@ test('课程列表和搜索以服务端分页为准，加退课只发送空对�
       case '/courses/search':
         assert.equal(new URL(http.url).searchParams.get('q'), 'CS 400');
         return Response.json({
-          status: 'ok', schoolId: 'example', currentTerm: '2026-fall', courses: [{ ...course, joined }],
+          status: 'ok', schoolId: 'example', currentTerm: '2026-fall', courses: [
+            { ...course, joined },
+            { ...course, id: 'course-two', code: 'CS 401', joined, matchKind: 'code_suggestion' },
+          ],
           page: { offset: 0, nextOffset: 50 },
         });
       case '/courses/course-one/join':
@@ -57,20 +61,27 @@ test('课程列表和搜索以服务端分页为准，加退课只发送空对�
         assert.deepEqual(await http.json(), {});
         joined = path.endsWith('/join');
         return Response.json({ status: joined ? 'joined' : 'left' });
-      case '/courses/course-one': return Response.json({
-        status: 'ok', course: { ...course, archived: false, canJoin: !joined, canLeave: joined, joined, conversationId: joined ? 'group-one' : null },
-      });
+      case '/courses/course-one': {
+        detailScopes.push(new URL(http.url).searchParams.get('scope'));
+        return Response.json({
+          status: 'ok', course: { ...course, archived: false, canJoin: !joined, canLeave: joined, joined, conversationId: joined ? 'group-one' : null },
+        });
+      }
       default: throw Error('Unexpected route ' + path);
     }
   });
   const courses = createCourses(request);
   assert.equal((await courses.list('archived', 0)).items.length, 0);
-  assert.equal((await courses.search(' CS 400 ', 0)).next, 50);
+  const search = await courses.search(' CS 400 ', 0);
+  assert.equal(search.next, 50);
+  assert.deepEqual(search.items.map(row => [row.code, row.codeSuggestion]), [['CS 400', false], ['CS 401', true]]);
   await courses.membership('course-one', 'join');
-  assert.equal((await courses.detail('course-one')).conversationId, 'group-one');
+  assert.equal((await courses.detail('course-one', 'current')).conversationId, 'group-one');
   await courses.membership('course-one', 'leave');
-  assert.equal((await courses.detail('course-one')).conversationId, null);
-  assert.equal((await courses.detail('course-one')).info, null);
+  const afterLeaving = await courses.detail('course-one');
+  assert.equal(afterLeaving.conversationId, null);
+  assert.equal(afterLeaving.info, null);
+  assert.deepEqual(detailScopes, ['current', null]);
 });
 
 test('课程详情解析目录信息，课友名单解析关系并拒绝未知状态', async () => {
@@ -114,6 +125,77 @@ test('私聊状态带出对方成员 ID，课程群聊和旧服务端为 null', 
   assert.equal((await chat.state('chat-one')).otherMemberId, null);
   kind = 'course'; other = 'peer';
   assert.equal((await chat.state('chat-one')).otherMemberId, null);
+});
+
+test('两段联想保留服务端顺序和标题，打开候选只读取当期课程详情', async () => {
+  const requested: string[] = [];
+  const first = { id: 'course-557a', code: 'COMP SCI 557A', title: 'Operating Systems Lab', matchKind: 'code_prefix' };
+  const second = { id: 'course-567', code: 'COMP SCI 567', title: 'Computer Networks', matchKind: 'code_suggestion' };
+  const { request } = await client((http, path) => {
+    if (path === '/session') return loadedMember();
+    assert.equal(http.headers.get('authorization'), 'Bearer access-one');
+    assert.equal(http.method, 'GET');
+    const params = new URL(http.url).searchParams;
+    const scope = { status: 'ok', schoolId: 'example', currentTerm: '2026-fall' };
+    requested.push(path + '?' + params.toString());
+    if (path === '/courses/suggestions') {
+      if (params.get('q') === 'CO') return Response.json({ ...scope, stage: 'subject', suggestions: [
+        { code: 'COMP SCI', matchKind: 'subject_prefix' },
+      ] });
+      if (params.get('q') === 'cs557') return Response.json({ ...scope, stage: 'course', suggestions: [first, second] });
+      return Response.json({ ...scope, stage: 'course', suggestions: [] });
+    }
+    assert.equal(path, '/courses/course-567');
+    assert.equal(params.get('scope'), 'current');
+    return Response.json({ status: 'ok', course: {
+      ...second, term: '2026-fall', archived: false, joined: false, canJoin: true, canLeave: false, conversationId: null,
+    } });
+  });
+  const courses = createCourses(request);
+  assert.deepEqual(await courses.suggest(' CO '), { schoolId: 'example', currentTerm: '2026-fall', stage: 'subject',
+    suggestions: [{ code: 'COMP SCI', matchKind: 'subject_prefix' }],
+  });
+  const result = await courses.suggest('cs557');
+  assert.equal(result.stage, 'course');
+  assert.deepEqual(result.suggestions, [first, second]);
+  assert.deepEqual((await courses.suggest('cs0099')).suggestions, []);
+  assert.equal((await courses.detail(second.id, 'current')).canJoin, true);
+  assert.deepEqual(requested, ['/courses/suggestions?q=CO', '/courses/suggestions?q=cs557', '/courses/suggestions?q=cs0099', '/courses/course-567?scope=current']);
+});
+
+test('重新核验学校后，先前学校迟到的建议不能进入新会话', async () => {
+  const started = Promise.withResolvers<void>();
+  const old = Promise.withResolvers<Response>();
+  let currentSchoolId = member.currentSchoolId;
+  const { api, auth, request } = await client((_http, path) => {
+    if (path === '/session') return loadedMember({ ...member, currentSchoolId });
+    assert.equal(path, '/courses/suggestions');
+    if (currentSchoolId === member.currentSchoolId) {
+      started.resolve();
+      return old.promise;
+    }
+    return Response.json({ status: 'ok', schoolId: currentSchoolId, currentTerm: '2026-fall', stage: 'subject',
+      suggestions: [{ code: 'EECS', matchKind: 'subject_alias' }],
+    });
+  });
+  const pending = createCourses(request).suggest('CS');
+  await started.promise;
+  currentSchoolId = 'other-school';
+  await auth.restore();
+  const actual = await createCourses(studentRequest(api, auth)).suggest('CS');
+  assert.equal(actual.schoolId, currentSchoolId);
+  old.resolve(Response.json({ status: 'ok', schoolId: member.currentSchoolId, currentTerm: '2026-fall', stage: 'subject',
+    suggestions: [{ code: 'COMP SCI', matchKind: 'subject_alias' }],
+  }));
+  await assert.rejects(pending, { message: 'authentication_required' });
+});
+
+test('建议响应错误时不把残缺课程当成可打开的候选', async () => {
+  const { request } = await client((_http, path) => path === '/session' ? loadedMember() : Response.json({
+    status: 'ok', schoolId: 'example', currentTerm: '2026-fall', stage: 'course',
+    suggestions: [{ code: 'COMP SCI 537', matchKind: 'exact_code' }],
+  }));
+  await assert.rejects(createCourses(request).suggest('cs537'), { message: 'invalid_response' });
 });
 
 test('并发业务请求遇到过期令牌时共享一次刷新，并按新会话重试', async () => {
