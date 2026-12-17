@@ -39,6 +39,7 @@ function friendDetail(friend: FriendListItem) {
 
 function courseSubtitle(friend: FriendListItem) {
   if (friend.sendStatus === "blocked") return "当前无法互相发送消息";
+  if (friend.sendStatus === "readonly") return "当前仅可查看聊天记录";
   if (friend.sharedCourses.length === 0) return "暂无共同课程";
   return friend.sharedCourses.map((course) => course.code).join(" · ");
 }

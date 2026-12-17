@@ -169,7 +169,7 @@ export function createSupabaseFriendBackend(
           ? row.shared_courses
           : []) as SharedCourseView[],
         hidden: Boolean(row.hidden),
-        sendStatus: String(row.send_status) as "allowed" | "blocked",
+        sendStatus: String(row.send_status) as FriendListItem["sendStatus"],
         blockStatus: String(row.block_status ?? "none") as MemberBlockStatus,
         conversationId: String(row.conversation_id),
       }));

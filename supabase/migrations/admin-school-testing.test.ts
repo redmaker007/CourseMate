@@ -343,6 +343,9 @@ describe("好友与私聊按双方当前学校检查", () => {
     expect(accepted.result_status).toBe("accepted");
     directConversation = accepted.conversation_id;
 
+    expect(
+      await value(ADMIN, `select send_status from public.list_friends(true) where member_id = '${UW_STUDENT}'`),
+    ).toBe("allowed");
     expect(await sendStatus(ADMIN, directConversation, "from admin")).toBe("sent");
     expect(await sendStatus(UW_STUDENT, directConversation, "from student")).toBe("sent");
 
@@ -363,6 +366,9 @@ describe("好友与私聊按双方当前学校检查", () => {
     expect(await sendStatus(UW_STUDENT, directConversation, "reply")).toBe("not_allowed");
     expect(
       await value(ADMIN, `select send_status from public.get_direct_conversation_view('${directConversation}')`),
+    ).toBe("readonly");
+    expect(
+      await value(ADMIN, `select send_status from public.list_friends(true) where member_id = '${UW_STUDENT}'`),
     ).toBe("readonly");
 
     expect(
@@ -417,4 +423,33 @@ describe("普通成员不受影响", () => {
       await value(UM_STUDENT, `select result_status from public.send_friend_request('${UW_STUDENT}', 'hi')`),
     ).toBe("not_available");
   });
+});
+
+it("历史待处理目标为大写时仍复用原举报", async () => {
+  const [legacy] = await superuser(`
+    insert into public.behavior_reports (reporter_id, target_type, target_id, reason)
+    values ('${UW_STUDENT}', 'profile', '${UW_STRANGER.toUpperCase()}', 'spam')
+    returning id
+  `);
+  const [retry] = await rows(UW_STUDENT, `
+    select * from public.create_behavior_report('profile', '${UW_STRANGER}', 'spam', null)
+  `);
+  expect(retry).toEqual({ result_status: "already_pending", report_id: legacy.id });
+});
+
+it("同一成员资料举报只产生一个待处理项", async () => {
+  const submit = async (target: string) => (await rows(UW_STUDENT,
+    `select * from public.create_behavior_report('profile', '${target}', 'spam', null)`,
+  ))[0];
+  const first = await submit(UW_OTHER.toUpperCase());
+  expect(first.result_status).toBe("created");
+  expect(await submit(UW_OTHER)).toEqual({
+    result_status: "already_pending", report_id: first.report_id,
+  });
+  const stored = await superuser(`
+    select r.target_id, s.source_id from public.behavior_reports r
+    join public.report_source_retention s on s.report_id = r.id
+    where r.id = '${first.report_id}'
+  `);
+  expect(stored).toEqual([{ target_id: UW_OTHER, source_id: UW_OTHER }]);
 });

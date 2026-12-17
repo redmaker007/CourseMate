@@ -69,6 +69,15 @@ describe("loadInboxData", () => {
     expect(data.unavailable).toBe(false);
   });
 
+  it("跨校只读会话不显示为拉黑", async () => {
+    friendService.listFriends.mockResolvedValue({
+      status: "loaded", friends: [friend("a", "Amy", { sendStatus: "readonly" })],
+    });
+    expect((await loadInboxData()).conversations[0]).toMatchObject({
+      subtitle: "当前仅可查看聊天记录", blocked: false,
+    });
+  });
+
   it("副标题显示共同课程；被拉黑时提示无法发消息", async () => {
     const data = await loadInboxData();
     const byName = Object.fromEntries(data.conversations.map((row) => [row.name, row]));
