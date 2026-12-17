@@ -339,6 +339,23 @@ test('收到 422 时保留草稿与提示，编辑后才生成新 UUID', async (
   assert.deepEqual(thread.snapshot().messages, []);
 });
 
+test('完整对账使用大页补拉，打开会话仍只读取最近一页', async () => {
+  const limits: string[] = [];
+  const { request } = await client(async (http, path) => {
+    if (path === '/session') return loadedMember();
+    if (path === '/conversations/chat-one') return conversationState('10');
+    if (path.endsWith('/reconcile')) return Response.json({
+      status: 'reconciled', conversationId: 'chat-one', messages: [chatRow('10')], removedMessageIds: [],
+    });
+    limits.push(new URL(http.url).searchParams.get('limit')!);
+    return messagesReply(http, [chatRow('10')]);
+  });
+  const thread = createConversation(createChat(request), 'chat-one', member.userId, () => 'new-id');
+  assert.equal(await thread.recheck(), true);
+  assert.equal(await thread.recheck(), true);
+  assert.deepEqual(limits, ['50', '200']);
+});
+
 test('补拉补齐较小的迟提交 ID，删除对账和个人清除不复活正文', async () => {
   const removed = '9007199254740994';
   const late = '9007199254740995';
