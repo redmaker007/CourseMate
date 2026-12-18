@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { requestCourseSuggestions, type CourseSuggestionResponse } from "./course-suggestion-request";
 
-export function useCourseSuggestions(value: string, schoolId: string) {
+export function useCourseSuggestions(value: string, schoolId: string, term: string | null = null) {
   const router = useRouter();
   const generation = useRef(0);
   const [open, setOpen] = useState(false);
@@ -19,7 +19,7 @@ export function useCourseSuggestions(value: string, schoolId: string) {
     const attempt = generation.current;
     const timer = window.setTimeout(async () => {
       try {
-        const next = await requestCourseSuggestions(request, controller.signal);
+        const next = await requestCourseSuggestions(request, controller.signal, term);
         if (controller.signal.aborted || generation.current !== attempt) return;
         if (next.schoolId !== schoolId) {
           setOpen(false);
@@ -35,7 +35,7 @@ export function useCourseSuggestions(value: string, schoolId: string) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [request, router, schoolId]);
+  }, [request, router, schoolId, term]);
 
   function resetSuggestions(show: boolean) {
     generation.current++;

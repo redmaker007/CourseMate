@@ -1210,16 +1210,19 @@ export type Database = {
       school_term_settings: {
         Row: {
           current_term: string
+          next_term: string | null
           school_id: string
           updated_at: string
         }
         Insert: {
           current_term: string
+          next_term?: string | null
           school_id: string
           updated_at?: string
         }
         Update: {
           current_term?: string
+          next_term?: string | null
           school_id?: string
           updated_at?: string
         }
@@ -1294,6 +1297,7 @@ export type Database = {
           member_count: number
           name_en: string
           name_zh: string
+          next_term: string
           school_id: string
         }[]
       }
@@ -1338,6 +1342,15 @@ export type Database = {
         Returns: undefined
       }
       admin_set_current_term: {
+        Args: { new_term: string; target_school: string }
+        Returns: {
+          created_count: number
+          existing_count: number
+          invalid_count: number
+          materialized_term: string
+        }[]
+      }
+      admin_set_next_term: {
         Args: { new_term: string; target_school: string }
         Returns: {
           created_count: number
@@ -1511,6 +1524,7 @@ export type Database = {
           school_id: string
           term: string
           title: string
+          upcoming: boolean
         }[]
       }
       get_direct_conversation_view: {
@@ -1771,6 +1785,7 @@ export type Database = {
       }
       shares_course_with: { Args: { target_user: string }; Returns: boolean }
       suspension_email_hash: { Args: { email: string }; Returns: string }
+      term_rank: { Args: { term: string }; Returns: number }
       write_admin_audit: {
         Args: {
           action_name: string

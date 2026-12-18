@@ -10,13 +10,22 @@ import type { CourseSuggestionResponse } from "../course-suggestion-request";
 
 type Suggestion = CourseSuggestionResponse["suggestions"][number];
 
-export function CourseSearchForm({ initialQuery, schoolId }: { initialQuery: string; schoolId: string }) {
+export function CourseSearchForm({
+  initialQuery,
+  schoolId,
+  term = null,
+}: {
+  initialQuery: string;
+  schoolId: string;
+  /** 选了下学期时随表单提交，联想也搜这个学期。 */
+  term?: string | null;
+}) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const moveCaret = useRef(false);
   const listId = useId();
   const [value, setValue] = useState(initialQuery);
-  const { open, request, result, resetSuggestions } = useCourseSuggestions(value, schoolId);
+  const { open, request, result, resetSuggestions } = useCourseSuggestions(value, schoolId, term);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const query = value.trim();
   const options = result && result !== "failed" ? result.suggestions : [];
@@ -80,6 +89,7 @@ export function CourseSearchForm({ initialQuery, schoolId }: { initialQuery: str
 
   return (
     <form className="relative flex gap-2" method="get" onSubmit={close}>
+      {term ? <input name="term" type="hidden" value={term} /> : null}
       <label className="sr-only" htmlFor="course-query">课程代码或名称</label>
       <div className="relative min-w-0 flex-1">
         <Search

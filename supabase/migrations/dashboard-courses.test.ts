@@ -67,7 +67,10 @@ const viaFunction = async (userId: string | null, school: string) =>
   (
     (await rows(
       userId,
-      `select * from public.get_dashboard_courses('${school}')`,
+      // upcoming 列（202612060001）在没有下学期时恒为 false，与旧逐表查询的对照不涉及它；
+      // 下学期的行为见 next-term-enrollment.test.ts。
+      `select course_id, school_id, code, title, term, conversation_id, archived, member_count
+       from public.get_dashboard_courses('${school}')`,
     )) as Dashboard[]
   ).sort(byCourse);
 

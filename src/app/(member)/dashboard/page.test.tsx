@@ -8,6 +8,7 @@ const adminQueries = vi.hoisted(() => ({ getPlatformRole: vi.fn() }));
 const authQueries = vi.hoisted(() => ({ getEnabledSchools: vi.fn() }));
 const courseQueries = vi.hoisted(() => ({
   getDashboardCourses: vi.fn(),
+  getOpenTerms: vi.fn(),
   searchAvailableCourses: vi.fn(),
 }));
 const navigation = vi.hoisted(() => ({
@@ -39,8 +40,18 @@ vi.mock("@/features/dashboard/components/course-card", () => ({
   CourseCard: ({ course }: { course: { title: string } }) => <li>{course.title}</li>,
 }));
 vi.mock("@/features/courses/components/course-search", () => ({
-  CourseSearch: ({ query, results }: { query: string; results: { title: string }[] }) => (
-    <div>search:{query}:{results.map((course) => course.title).join(",")}</div>
+  CourseSearch: ({
+    query,
+    results,
+    selectedTerm,
+  }: {
+    query: string;
+    results: { title: string }[];
+    selectedTerm: string | null;
+  }) => (
+    <div>
+      search:{query}:{results.map((course) => course.title).join(",")}:{selectedTerm}
+    </div>
   ),
 }));
 
@@ -66,6 +77,7 @@ describe("DashboardPage course flow", () => {
     courseQueries.searchAvailableCourses.mockResolvedValue([
       { id: "search", title: "Search result" },
     ]);
+    courseQueries.getOpenTerms.mockResolvedValue({ current: "2026-fall", next: null });
   });
 
   afterEach(() => cleanup());
@@ -79,11 +91,34 @@ describe("DashboardPage course flow", () => {
 
     expect(screen.getByText("Current course")).toBeTruthy();
     expect(screen.getByText("Archived course")).toBeTruthy();
-    expect(screen.getByText("search:TEST00:Search result")).toBeTruthy();
+    expect(screen.getByText("search:TEST00:Search result:2026-fall")).toBeTruthy();
     expect(courseQueries.searchAvailableCourses).toHaveBeenCalledWith(
       MEMBER,
       "TEST00",
+      undefined,
     );
+  });
+
+  it("开放下学期后：提前加入的课单独成组，搜索可按下学期", async () => {
+    courseQueries.getOpenTerms.mockResolvedValue({ current: "2026-fall", next: "2027-spring" });
+    courseQueries.getDashboardCourses.mockResolvedValue({
+      current: [
+        { id: "current", title: "Current course", upcoming: false },
+        { id: "next", title: "Next course", upcoming: true },
+      ],
+      archived: [],
+    });
+    render(
+      await DashboardPage({
+        searchParams: Promise.resolve({ q: "TEST00", term: "2027-spring" }),
+      }),
+    );
+
+    expect(screen.getByText("下学期课程 · 2027 春季")).toBeTruthy();
+    expect(screen.getByText("Next course")).toBeTruthy();
+    expect(screen.getByText("Current course")).toBeTruthy();
+    expect(screen.getByText("search:TEST00:Search result:2027-spring")).toBeTruthy();
+    expect(courseQueries.searchAvailableCourses).toHaveBeenCalledWith(MEMBER, "TEST00", "2027-spring");
   });
 
   it("只有带平台身份的成员在页头看到管理入口", async () => {

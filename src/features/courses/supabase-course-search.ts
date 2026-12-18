@@ -1,7 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 
-import { COURSE_CANDIDATE_LIMIT, createCourseService, NORMALIZED_SUBJECT_PATTERN, type CourseCatalogEntry } from "./course-service";
+import {
+  COURSE_CANDIDATE_LIMIT,
+  createCourseService,
+  NORMALIZED_SUBJECT_PATTERN,
+  isOpenTerm,
+  resolveSearchTerm,
+  type CourseCatalogEntry,
+  type OpenTerms,
+} from "./course-service";
 import type { CourseSuggestionResponse } from "./course-suggestion-request";
 
 const PAGE_SIZE = 1000;
@@ -17,11 +25,12 @@ export function escapeLikePattern(value: string) {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
-export async function getSupabaseCurrentTerm(supabase: SupabaseClient<Database>, schoolId: string) {
+/** 本校开放加入的学期；学校没设学期时为 null。 */
+export async function getSupabaseOpenTerms(supabase: SupabaseClient<Database>, schoolId: string): Promise<OpenTerms | null> {
   const { data, error } = await supabase.from("school_term_settings")
-    .select("current_term").eq("school_id", schoolId).maybeSingle();
+    .select("current_term, next_term").eq("school_id", schoolId).maybeSingle();
   if (error) throw error;
-  return data?.current_term ?? null;
+  return data ? { current: data.current_term, next: data.next_term ?? null } : null;
 }
 
 const CODE_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -48,18 +57,29 @@ export async function getCourseSuggestions(
   supabase: SupabaseClient<Database>,
   schoolId: string,
   query: string,
-): Promise<CourseSuggestionResponse> {
-  const currentTerm = await getSupabaseCurrentTerm(supabase, schoolId);
-  const result = await createSupabaseCourseSearch(supabase, currentTerm).suggestCourses(schoolId, query);
-  return { status: "ok", schoolId, currentTerm, ...result };
+  requestedTerm?: string | null,
+): Promise<CourseSuggestionResponse | { status: "invalid_request" }> {
+  const openTerms = await getSupabaseOpenTerms(supabase, schoolId);
+  // 传了不在开放学期内的 term 按请求错误处理，不悄悄换成当前学期（与 courses/search 一致）。
+  if (requestedTerm != null && !isOpenTerm(openTerms, requestedTerm)) return { status: "invalid_request" };
+  const result = await createSupabaseCourseSearch(supabase, openTerms).suggestCourses(schoolId, query, requestedTerm);
+  return {
+    status: "ok",
+    schoolId,
+    currentTerm: openTerms?.current ?? null,
+    nextTerm: openTerms?.next ?? null,
+    term: openTerms ? resolveSearchTerm(openTerms, requestedTerm) : null,
+    ...result,
+  };
 }
 
-export function createSupabaseCourseSearch(supabase: SupabaseClient<Database>, currentTerm?: string | null) {
+/** 调用方已经读过开放学期时可以传进来，省一次查询。 */
+export function createSupabaseCourseSearch(supabase: SupabaseClient<Database>, openTerms?: OpenTerms | null) {
   const scoped = (schoolId: string, term: string) => supabase.from("courses")
     .select("id, school_id, code, title, term").eq("school_id", schoolId).eq("term", term);
 
   return createCourseService({
-    getCurrentTerm: schoolId => currentTerm === undefined ? getSupabaseCurrentTerm(supabase, schoolId) : Promise.resolve(currentTerm),
+    getOpenTerms: schoolId => openTerms === undefined ? getSupabaseOpenTerms(supabase, schoolId) : Promise.resolve(openTerms),
 
     async findCandidateCourses({ schoolId, term, codePrefixes, titleTerms, excludeSubjects = [] }) {
       // 每个课号前缀单独查、各取 CANDIDATE_LIMIT 行：合在一个 or 里按课号排序截断时，

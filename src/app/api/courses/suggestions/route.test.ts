@@ -25,7 +25,16 @@ it("网页建议用已验证成员的当前学校并禁用缓存", async () => {
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(await response.json()).toEqual(result);
-  expect(getCourseSuggestions).toHaveBeenCalledWith({ name: "test client" }, "umich", "CO");
+  expect(getCourseSuggestions).toHaveBeenCalledWith({ name: "test client" }, "umich", "CO", null);
+});
+
+it("可带下学期；不在开放学期时按请求错误返回 400", async () => {
+  getCourseSuggestions.mockResolvedValueOnce({ status: "ok", schoolId: "umich", stage: "subject", suggestions: [] })
+    .mockResolvedValueOnce({ status: "invalid_request" });
+  expect((await GET(request("q=CO&term=2027-winter"))).status).toBe(200);
+  expect(getCourseSuggestions).toHaveBeenLastCalledWith({ name: "test client" }, "umich", "CO", "2027-winter");
+  expect((await GET(request("q=CO&term=2099-fall"))).status).toBe(400);
+  for (const query of ["q=CO&term=", "q=CO&term=a&term=b"]) expect((await GET(request(query))).status).toBe(400);
 });
 
 it("未登录、资料不完整和自报学校都不会查建议", async () => {
