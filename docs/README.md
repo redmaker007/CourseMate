@@ -18,13 +18,14 @@
 |---|---|---|
 | OTP、登录、退出、学校准入 | [认证规格](specs/auth-email-otp.md)、[ADR-0001](adr/0001-separate-member-account-from-profile.md)；成员会话本地验签与令牌有效期见 [ADR-0009](adr/0009-verify-access-token-locally.md)；实测验收看 Issue #7 | `src/features/auth/`；`src/lib/supabase/`；`src/proxy.ts` |
 | 密码登录、设置密码、30 天重新验证邮箱 | [ADR-0011](adr/0011-password-sign-in-with-monthly-email-reverification.md)；移动端接口见[移动认证交接](handoffs/mobile-auth-api.md)末节 | `src/features/auth/password-*.ts`；`supabase-password-adapters.ts`；`supabase/migrations/202610270001_password_sign_in.sql` |
+| iPhone 客户端、本地检查、签名与内测 | [Expo 客户端说明](../apps/ios/README.md) | `apps/ios/`；`apps/ios/app.config.ts`；`apps/ios/eas.json` |
 | 原生 App 登录、成员与资料 HTTP 接入 | [移动认证交接](handoffs/mobile-auth-api.md)；沿用上述认证 ADR | `src/app/api/mobile/v1/`；`src/features/auth/mobile-api.ts`；`src/features/auth/production-mobile-api.ts` |
 | 原生 App 搜课、课程列表／详情、加退课与会话入口 | [移动课程交接](handoffs/mobile-courses-api.md)；沿用 ADR-0004／0007 | `src/features/courses/mobile-api.ts`；`supabase-course-search.ts`；`supabase-course-operations.ts` |
 | 原生 App 好友、申请、屏蔽与拉黑 | [移动好友交接](handoffs/mobile-friends-api.md)；沿用 ADR-0006／0008 | `src/features/friends/mobile-api.ts`；`friendship-service.ts`；`supabase-friend-backend.ts` |
 | 原生 App 课程／私聊消息、幂等、清除与缓存恢复 | [移动聊天交接](handoffs/mobile-messages-api.md)；沿用 ADR-0006／0008 | `src/features/messages/mobile-api.ts`；`mobile-message-data.ts`；既有发送／私聊 service 与 RPC |
 | 原生 App 举报、受控证据与安全／发布缺口 | [移动举报交接](handoffs/mobile-reporting-api.md)；沿用既有举报／清理规则 | `src/features/reporting/mobile-api.ts`；`reporting-service.ts`；`supabase-reporting-backend.ts` |
 | 原生 App 永久注销、本人核验、回执与删除同步 | [注销交接](handoffs/mobile-account-deletion-api.md)、[数据清单](handoffs/account-deletion-design.md)；涉及举报／清理及会话 ADR | `src/features/auth/account-deletion-api.ts`；`account-deletion-context.ts`；注销迁移及集成测试 |
-| 隐私政策／用户协议／帮助页、App 隐私标签、举报处理 | [待决定事项与答复](policies/privacy-and-safety-open-questions.md)、[政策事实来源与隐私标签草稿](policies/privacy-policy-sources.md)、[举报处理手册](runbooks/report-handling.md) | `src/app/privacy/`、`src/app/terms/`、`src/app/support/`；`src/features/legal/`；`src/proxy.ts`（matcher 排除这三个路径） |
+| 隐私政策／用户协议／帮助页、App 隐私标签、举报处理 | [待决定事项与答复](policies/privacy-and-safety-open-questions.md)、[政策事实来源与隐私标签草稿](policies/privacy-policy-sources.md)、[举报处理手册](runbooks/report-handling.md)、[审核账号手册](runbooks/app-review-account.md) | `src/app/privacy/`、`src/app/terms/`、`src/app/support/`；`src/features/legal/`；`src/proxy.ts`（matcher 排除这三个路径） |
 | 设置页、网页永久注销 | [注销交接](handoffs/mobile-account-deletion-api.md)（网页复用同一流程） | `src/app/(member)/settings/`；`src/features/auth/web-account-deletion*.ts`；`account-deletion-card.tsx` |
 | 内容过滤（发送时拦截、数据库词表） | [词表维护手册](runbooks/content-filter.md) | `supabase/migrations/202611220002_content_filter.sql`；`src/features/moderation/content-filter.ts` |
 | iOS 私信推送、设备绑定／解绑和恢复调度 | [原生推送交接](handoffs/mobile-push-api.md)；沿用认证／消息与注销边界 | `src/features/push/mobile-api.ts`；`apns.ts`；`mobile-dispatch.ts`；`202610260002_mobile_push.sql` |
@@ -36,6 +37,7 @@
 | 管理员跨校测试、当前学校判断 | [ADR-0006](adr/0006-admin-cross-school-testing.md)、[管理手册](runbooks/platform-admin.md)「切换测试学校」 | `supabase/migrations/202609120002_admin_school_testing.sql`；`src/features/admin/school-test-actions.ts`；`src/features/auth/session.ts` |
 | xlsx 解析或导入脚本 | [录入课程](runbooks/seed-courses.md)；课程数据来源规则读 [ADR-0012](adr/0012-course-catalog-from-public-pages.md)（取代 ADR-0002） | `scripts/course-catalog-parse.mts`；`scripts/import-course-catalog.mts`；`src/features/admin/components/catalog-import.tsx` |
 | 大厅与页面布局 | [协作约定](../CONTRIBUTING.md)、[路由交接](handoffs/frontend-routing-and-dashboard.md) | `src/app/**/page.tsx`；`src/features/*/components/`；导航外壳：`src/app/(member)/layout.tsx`、`src/features/shell/`；设计变量：`src/app/globals.css` |
+| iOS App 界面设计稿 | [iOS 界面设计稿](design/ios/README.md)（Discord 式布局，深色） | `docs/design/ios/`（设计源文件，非 App 代码） |
 | 外观与深色模式 | 设计变量与深浅色两套取值在 `globals.css` 顶部注释；主题存 cookie、服务端直接输出 | `src/features/theme/`；`src/app/layout.tsx`（读 cookie）；`src/app/globals.css`；切换入口在导航栏底部和「我的」页 |
 | 延迟显示（网络 / 服务毫秒读数） | [STATUS](STATUS.md)「延迟显示」一行；两个读数各测什么见 `measure-latency.ts` 里的注释 | `src/features/latency/`；`src/app/api/ping/route.ts`；`src/app/layout.tsx`（挂载）；`src/app/(member)/profile/page.tsx`（开关） |
 | 网页推送（私聊、好友申请通知） | [ADR-0010](adr/0010-web-push-via-restricted-rpc.md)、[推送运维手册](runbooks/web-push.md)；放弃 PWA 后只对电脑浏览器有用，见 [ADR-0013](adr/0013-drop-pwa-mobile-channel.md) | `src/features/push/`；`public/sw.js`；`supabase/migrations/202610040001_web_push.sql` |

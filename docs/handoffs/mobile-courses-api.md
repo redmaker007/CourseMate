@@ -16,7 +16,9 @@
 |---|---|
 | `GET /courses` | 本人已加入课程。`scope=current`（默认）或 `archived`；支持 `limit`、`offset` |
 | `GET /courses/search?q=CS400` | 仅搜索当前学校的当前学期课程。q 去首尾空格后 1–120 个 Unicode 字符；支持 limit、offset |
-| `GET /courses/{courseId}` | 当前学校的课程详情与有权限的会话入口；未加入时仅能查看当前学期课；已加入的旧学期课可只读查看 |
+| `GET /courses/suggestions?q=CO` | 输入中获取学科或课号候选。仅接受 `q`，去首尾空格后 1–120 个 Unicode 字符 |
+| `GET /courses/{courseId}` | 当前学校的课程详情与有权限的会话入口。搜索入口传 `scope=current`，仅查看当前学期未归档课。默认也允许只读查看已加入的旧学期课 |
+| `GET /courses/{courseId}/members` | 课友名单与好友关系，只对本课成员开放（与网页课程页同源）；不接受查询参数 |
 | `POST /courses/{courseId}/join` | 仅加入本校当前学期课程，请求体 `{}` |
 | `POST /courses/{courseId}/leave` | 仅退出当前学期、未归档且已加入的课程，请求体 `{}` |
 
@@ -26,10 +28,28 @@ courseId 是 `courses.id` UUID，不是无学期的 `course_catalog.id`。school
 
 - limit 默认 50，范围 1–100；offset 默认 0，范围 0–999999，均只接受十进制非负整数字符串（limit 不能为 0）。响应 `page` 包含 limit、offset、nextOffset；nextOffset 为 null 表示该次查询无下一页。
 - 本人列表按数据库 `code ASC, course_id ASC` 排序，scope=current 排除归档，scope=archived 返回归档；后端多读一行判断下一页。
-- 搜索完全复用网站业务：精确课号 → 课号前缀 → 标题关键词 → 标题相似；同类别按相似度、课号、稳定 ID 排序。matchKind 为 exact_code、code_prefix、title_keyword 或 title_similar。原生端按服务端顺序展示，不自行重新匹配或排序。
+- 搜索复用网站结果顺序。`matchKind` 可为 `exact_code`、`subject_alias`、`code_prefix`、`title_keyword`、`title_similar` 或 `code_suggestion`。`code_suggestion` 排在直接命中之后，原生端按服务端顺序显示，并在对应的课程旁标记「课号建议」。例如 `cs557` 精确未命中时，可返回当前学校、当前学期实际存在的 `COMP SCI 567`。
 - 每页同时返回当前学校与当前学期。未配置当前学期时列表／搜索成功返回空列表、currentTerm=null，详情与写操作不可用。
 - 这是实时 offset 分页，不是数据库快照或游标。加退课、学校／学期切换、目录变化会使偏移改变；写操作后、下拉刷新和重新联网都从 offset=0 开始，按 id 去重。学校、学期或搜索词变化时丢弃旧分页进度。不能以单页缺失推断课程已退出或数据已删除。
-- 搜索为保持网站匹配语义，会按 500 条分批读取当前学期目录并匹配后分页；接口分页不意味着数据库仅扫描该页。未在真实全量目录上做性能压测。
+- 搜课接口对匹配结果分页。识别为课号的查询按已限制的前缀及候选课号读取，而课名近似匹配仍可回退到分页读取当前学期。接口的分页参数控制返回给客户端的结果。
+
+## 两段输入建议
+
+客户端每次传完整输入，服务端判断 `stage`。返回本人当前学校、学期和最多八条 `suggestions`。学科项的 `code` 保留正式拼写，点选后在原输入框填入 `code` 加空格。课程项的 `id` 用现有详情接口读取，`code` 和 `title` 用于显示。iOS 从建议打开详情时传 `scope=current`。
+
+```json
+{"status":"ok","schoolId":"uw-madison","currentTerm":"2026-fall","stage":"subject","suggestions":[{"code":"COMP SCI","matchKind":"subject_prefix"}]}
+```
+
+`CO` 的学科响应如上。学科类型为 `subject_exact`、`subject_alias`、`subject_prefix`、`subject_suggestion`，按该顺序返回。`subject_suggestion` 表示学科名有一处增、删或替换。
+
+```json
+{"status":"ok","schoolId":"uw-madison","currentTerm":"2026-fall","stage":"course","suggestions":[{"id":"22222222-2222-4222-8222-222222222222","code":"COMP SCI 537","title":"Introduction to Operating Systems","matchKind":"subject_alias"}]}
+```
+
+`cs53` 的课程响应如上。课程类型为 `exact_code`、`subject_alias`、`code_prefix`、`code_suggestion`。例如 `cs557` 有 `557A` 前缀和 `567` 相邻键候选时，`557A` 排前；精确课号已存在时停止相邻键纠错。两组共存时为纠错组保留位置，最多四条纠错候选。输入 `cs0099` 无匹配时仍返回 200 和 `stage=course`，`suggestions` 为空。没配置开放学期时 `currentTerm=null` 且候选为空。
+
+移动端常见错误为 400／`invalid_request`、401／`authentication_required` 或 `access_token_invalid`、403／`onboarding_required` 和 503／`temporarily_unavailable`。输入、已识别的当前学校或界面变化时丢弃上一请求的结果。网页 `/api/courses/suggestions` 用网页会话并返回同一成功结构。网页代理可在进入接口前发出 307 并指向登录页，网页联想请求遇到重定向时直接报读取失败。若请求已到达处理器，但该会话无法读取，处理器返回 401／`unauthorized`。
 
 ## 虚构响应示例
 
@@ -85,10 +105,32 @@ courseId 是 `courses.id` UUID，不是无学期的 `course_catalog.id`。school
     "conversationId": null,
     "archived": false,
     "canJoin": true,
-    "canLeave": false
+    "canLeave": false,
+    "info": {
+      "credits": "3",
+      "requisites": "CS 300",
+      "typicallyOffered": "Fall, Spring",
+      "description": "Intermediate programming."
+    }
   }
 }
 ```
+
+`info` 来自本校 `course_catalog`（按 `code_normalized` 匹配），只是参考信息：空白字段为 null，目录没有这门课或全部为空时整个 `info` 为 null。2026-12 生产只有 UW–Madison 的目录带简介、学分和先修，UMich、MSU 均为 null。
+
+课友名单 `GET /courses/{courseId}/members`：
+
+```json
+{
+  "status": "ok",
+  "members": [
+    { "memberId": "…", "displayName": "我", "avatarUrl": null, "relationship": "self", "restriction": null, "conversationId": null },
+    { "memberId": "…", "displayName": "小林", "avatarUrl": null, "relationship": "friend", "restriction": "none", "conversationId": "…" }
+  ]
+}
+```
+
+名单与网页课程页共用 `get_course_room`（校验本人是成员、课程在当前学校）和 `list_course_member_relationships`，不新增可见范围，也不返回邮箱、专业或年级。`relationship` 取值 `self`／`none`／`outgoing_request`／`incoming_request`／`friend`／`unavailable`；关系摘要读不到时除本人外都降级为 `unavailable`。不是成员返回 404／not_available。名单暂不分页，与网页一致。
 
 加入后重新请求详情，joined=true、conversationId 有值，canJoin=false、canLeave=true。归档课 canJoin/canLeave 均为 false，只对已加入成员提供已有会话入口。按钮字段是此次读取的提示，不能代替后续服务器授权。
 
@@ -144,3 +186,4 @@ courseId 是 `courses.id` UUID，不是无学期的 `course_catalog.id`。school
 - 搜索、列表、详情响应新增 `nextTerm`（`string | null`）。没开放下学期时为 `null`，客户端不显示学期选择。
 - 列表 `GET courses` 的每门课、详情的 `course` 新增 `upcoming: boolean`：已加入（或可加入）的下学期课程、尚未归档。`scope=current` 同时包含本学期和下学期的课，客户端按 `upcoming` 分组显示。
 - 下学期的课 `canJoin` / `canLeave` 与本学期规则相同；关闭下学期后这些课变为 `archived: true`。
+- （12-17 合并搜索联想后补充）`GET courses/suggestions` 同样接受可选 `term`，规则与 `courses/search` 一致；响应新增 `nextTerm` 与 `term`（这批候选实际搜的学期）。学生选了下学期时，联想请求也要带 `term`，否则候选来自本学期。课程详情的 `scope=current` 指「开放学期内、未归档」，下学期课程也会返回。

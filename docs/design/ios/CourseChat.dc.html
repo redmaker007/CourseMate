@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>课程群聊</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#a5b4fc;text-decoration:none}a:hover{color:#c7d2fe}
+button{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #16171a; font-family: -apple-system, 'SF Pro Text', Inter, 'PingFang SC', sans-serif; color: #f3f4f6; display: flex; flex-direction: column">
+  <header style="padding: 50px 4px 6px; display: flex; align-items: center; gap: 2px; background: #1c1d21; border-bottom: 1px solid #2a2c31">
+    <a href="CourseHome.dc.html" aria-label="返回课程" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #d1d5db">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <span style="font-size: 17px; font-weight: 700"><span style="color: #9ca3af">#</span> 课程群聊</span>
+      <span style="font-size: 12px; color: #9ca3af">COMPSCI 300 · 程序设计 II</span>
+    </div>
+    <button aria-label="搜索消息" style="width: 44px; height: 44px; border: 0; background: transparent; color: #d1d5db; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+    <button aria-label="同课同学" style="width: 44px; height: 44px; border: 0; background: transparent; color: #d1d5db; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg></button>
+  </header>
+
+  <div style="flex: 1; padding: 8px 0; display: flex; flex-direction: column; overflow: hidden">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 8px 16px">
+      <span style="flex: 1; height: 1px; background: #2a2c31"></span>
+      <span style="font-size: 12px; font-weight: 600; color: #9ca3af">今天</span>
+      <span style="flex: 1; height: 1px; background: #2a2c31"></span>
+    </div>
+    <sc-for list="{{msgs}}" as="m" hint-placeholder-count="5">
+      <div style="display: flex; gap: 12px; padding: 8px 16px">
+        <span style="width: 40px; height: 40px; border-radius: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #0f1012; background: {{m.bg}}">{{m.initial}}</span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+          <div style="display: flex; align-items: baseline; gap: 8px">
+            <span style="font-size: 15px; font-weight: 700; color: {{m.color}}">{{m.name}}</span>
+            <span style="font-size: 12px; color: #9ca3af">{{m.time}}</span>
+          </div>
+          <sc-for list="{{m.lines}}" as="line" hint-placeholder-count="1">
+            <span style="font-size: 16px; line-height: 1.45; color: #e5e7eb">{{line}}</span>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 16px">
+      <span style="flex: 1; height: 1px; background: #ef4444"></span>
+      <span style="font-size: 11px; font-weight: 700; color: #ffffff; background: #ef4444; padding: 1px 6px; border-radius: 4px">新消息</span>
+    </div>
+    <div style="display: flex; gap: 12px; padding: 8px 16px">
+      <span style="width: 40px; height: 40px; border-radius: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #0f1012; background: #fcd34d">M</span>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 15px; font-weight: 700; color: #fcd34d">Mia</span><span style="font-size: 12px; color: #9ca3af">10:52</span></div>
+        <span style="font-size: 16px; line-height: 1.45; color: #e5e7eb">Office hour 改到周四下午了，助教刚发的通知</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding: 8px 12px 34px; display: flex; align-items: center; gap: 8px; background: #16171a">
+    <button aria-label="更多" style="width: 40px; height: 40px; border-radius: 20px; border: 0; background: #232428; color: #d1d5db; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <label style="flex: 1; height: 40px; border-radius: 20px; background: #232428; display: flex; align-items: center; padding: 0 16px">
+      <input aria-label="发消息" placeholder="发消息到 #课程群聊" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; color: #f3f4f6; outline: none">
+    </label>
+    <button aria-label="发送" style="width: 40px; height: 40px; border-radius: 20px; border: 0; background: #4f46e5; color: #ffffff; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      msgs: [
+        { name: '小林', initial: '林', time: '10:31', bg: '#a5b4fc', color: '#c7d2fe', lines: ['今晚有人一起写 P2 吗？', '图书馆三楼，7 点左右'] },
+        { name: 'Alex Chen', initial: 'A', time: '10:33', bg: '#7dd3fc', color: '#bae6fd', lines: ['我 7 点到'] },
+        { name: 'Alice', initial: 'A', time: '10:40', bg: '#818cf8', color: '#f3f4f6', lines: ['算我一个！BST 删除那部分卡住了'] },
+        { name: '小林', initial: '林', time: '10:42', bg: '#a5b4fc', color: '#c7d2fe', lines: ['好，到了在群里说一声'] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

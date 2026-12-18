@@ -3,18 +3,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MemberContext } from "@/features/auth/member-session";
 import type { Database } from "@/types/database";
 import { readMobilePagination } from "@/lib/mobile-pagination";
-import { createSupabaseCourseSearch, getSupabaseOpenTerms } from "./supabase-course-search";
-import type { OpenTerms } from "./course-service";
-import { createSupabaseCourseOperations, getSupabaseJoinedCourse } from "./supabase-course-operations";
+import { createSupabaseCourseSearch, getCourseSuggestions, getSupabaseOpenTerms } from "./supabase-course-search";
+import { isOpenTerm } from "./course-service";
+import { getSupabaseCourseDetail } from "./supabase-course-detail";
+import { createSupabaseCourseOperations } from "./supabase-course-operations";
 import { isUuid } from "./course-identifiers";
-
-/** 课程属于开放学期（当前学期或管理员开放的下学期）才能加入、退出。 */
-const isOpenTerm = (terms: OpenTerms | null, term: string) =>
-  terms !== null && (term === terms.current || term === terms.next);
+import { mapCourseMembers, readCourseMemberRelationships, type CourseRoomMemberRow } from "./course-members";
+import { readCourseSuggestionQuery } from "./course-suggestion-request";
 
 export function mobileCourseMethods(path: string) {
   if (path === "courses" || path === "courses/search") return ["GET"];
-  if (/^courses\/[^/]+$/.test(path)) return ["GET"];
+  if (/^courses\/[^/]+$/.test(path) || /^courses\/[^/]+\/members$/.test(path)) return ["GET"];
   if (/^courses\/[^/]+\/(join|leave)$/.test(path)) return ["POST"];
   return undefined;
 }
@@ -28,35 +27,51 @@ export async function handleMobileCourseRequest(
 ) {
   if (!member.onboardingComplete) return { status: "onboarding_required" } as const;
   const params = new URL(request.url).searchParams;
+  if (path === "courses/suggestions") {
+    const suggestion = readCourseSuggestionQuery(params);
+    if (!suggestion) return { status: "invalid_request" } as const;
+    return getCourseSuggestions(supabase, member.currentSchoolId, suggestion.query, suggestion.term);
+  }
   const operationMember = { userId: member.userId, schoolId: member.currentSchoolId, onboardingComplete: member.onboardingComplete };
   if (path !== "courses" && path !== "courses/search") {
     const [, courseId, action] = path.split("/");
-    if (!isUuid(courseId) || params.size || Object.keys(body).length) return { status: "invalid_request" } as const;
-    // 详情与操作均先限定当前学校，不能借旧学校的选课记录取得入口。
+    if (!isUuid(courseId) || Object.keys(body).length) return { status: "invalid_request" } as const;
+    if (!action) {
+      const currentOnly = params.get("scope") === "current";
+      if (params.size !== (currentOnly ? 1 : 0)) return { status: "invalid_request" } as const;
+      const detail = await getSupabaseCourseDetail(supabase, operationMember, courseId, {
+        scope: currentOnly ? "current" : undefined,
+        includeInfo: true,
+      });
+      return detail
+        ? { status: "ok", schoolId: member.currentSchoolId, ...detail } as const
+        : { status: "not_available" } as const;
+    }
+    if (params.size) return { status: "invalid_request" } as const;
+    // 名单和加退课均先限定当前学校，不能借旧学校的选课记录取得入口。
     const { data: course, error } = await supabase.from("courses")
-      .select("id, school_id, code, title, term").eq("id", courseId).eq("school_id", member.currentSchoolId).maybeSingle();
+      .select("term").eq("id", courseId).eq("school_id", member.currentSchoolId).maybeSingle();
     if (error) throw error;
     if (!course) return { status: "not_available" } as const;
-    if (action) {
-      const openTerms = await getSupabaseOpenTerms(supabase, member.currentSchoolId);
-      if (!isOpenTerm(openTerms, course.term)) return { status: "not_available" } as const;
-      const operations = createSupabaseCourseOperations(supabase, async () => operationMember);
-      return action === "join" ? operations.joinCourse(courseId) : operations.leaveCourse(courseId);
+    if (action === "members") {
+      // 课友名单与网页课程页同源：get_course_room 校验本人是成员且课程在当前学校，关系摘要自己再校验一次。
+      // 只取名单，消息条数用下限 1。不是成员时返回 not_available，不暴露名单。
+      const [room, relationships] = await Promise.all([
+        supabase.rpc("get_course_room", { target_course: courseId, target_school: member.currentSchoolId, message_limit: 1 }),
+        readCourseMemberRelationships(supabase, courseId),
+      ]);
+      if (room.error) throw room.error;
+      const rows = (room.data as { members?: CourseRoomMemberRow[] } | null)?.members;
+      if (!Array.isArray(rows)) return { status: "not_available" } as const;
+      return { status: "ok", members: mapCourseMembers(rows, relationships, member.userId).map(item => ({
+        memberId: item.userId, displayName: item.displayName, avatarUrl: item.avatarUrl,
+        relationship: item.relationshipStatus, restriction: item.restrictionStatus, conversationId: item.conversationId,
+      })) };
     }
-    const [openTerms, access] = await Promise.all([
-      getSupabaseOpenTerms(supabase, member.currentSchoolId),
-      getSupabaseJoinedCourse(supabase, operationMember, courseId),
-    ]);
-    const open = isOpenTerm(openTerms, course.term);
-    if (!openTerms || (!open && !access)) return { status: "not_available" } as const;
-    const archived = !open || access?.archived === true;
-    return { status: "ok", schoolId: member.currentSchoolId, currentTerm: openTerms.current, nextTerm: openTerms.next,
-      course: { id: course.id, schoolId: course.school_id, code: course.code, title: course.title, term: course.term,
-        joined: access !== null, conversationId: access?.conversationId ?? null, archived,
-        upcoming: !archived && course.term === openTerms.next,
-        canJoin: !access && !archived, canLeave: access !== null && !archived,
-      },
-    };
+    const openTerms = await getSupabaseOpenTerms(supabase, member.currentSchoolId);
+    if (!isOpenTerm(openTerms, course.term)) return { status: "not_available" } as const;
+    const operations = createSupabaseCourseOperations(supabase, async () => operationMember);
+    return action === "join" ? operations.joinCourse(courseId) : operations.leaveCourse(courseId);
   }
   const search = path === "courses/search";
   const allowed = search ? ["q", "term", "limit", "offset"] : ["scope", "limit", "offset"];
@@ -73,7 +88,7 @@ export async function handleMobileCourseRequest(
     // term 只能是开放学期之一；不传按当前学期。传了别的学期按请求错误处理，不悄悄换成当前学期。
     const requestedTerm = params.get("term");
     if (requestedTerm !== null && !isOpenTerm(openTerms, requestedTerm)) return { status: "invalid_request" } as const;
-    const matches = await createSupabaseCourseSearch(supabase, openTerms).searchCourses(member.currentSchoolId, query, requestedTerm);
+    const matches = await createSupabaseCourseSearch(supabase, openTerms).searchCourses(member.currentSchoolId, query, { term: requestedTerm });
     const courses = matches.slice(page.offset, page.offset + page.limit);
     const { data: memberships, error } = courses.length ? await supabase.from("course_members")
       .select("course_id").eq("user_id", member.userId).in("course_id", courses.map(course => course.id)) : { data: [], error: null };

@@ -107,6 +107,7 @@ export default async function DashboardPage({
             openTerms={openTerms}
             query={courseQuery}
             results={searchResults}
+            schoolId={member.schoolId}
             selectedTerm={openTerms ? resolveSearchTerm(openTerms, courseTerm) : null}
           />
         </aside>

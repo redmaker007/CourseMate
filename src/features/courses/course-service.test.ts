@@ -160,6 +160,28 @@ describe("CourseService.searchCourses", () => {
     expect(byStats[0].matchKind).toBe("subject_alias");
   });
 
+  it("密歇根的 ds 是 DATASCI，排在课名里碰巧含 ds 的课前面；其他学校的 DS 按原文", async () => {
+    const catalog: CourseCatalogEntry[] = [
+      { id: "umich-threads", schoolId: "umich", code: "AAS 317", title: "Threads", term: "2026-fall" },
+      { id: "umich-datasci", schoolId: "umich", code: "DATASCI 306", title: "Intro to Statistical Computing", term: "2026-fall" },
+      { id: "madison-ds", schoolId: "uw-madison", code: "DS 120", title: "Design Basics", term: "2026-fall" },
+    ];
+    const service = createCourseService({
+      getOpenTerms: async () => ({ current: "2026-fall", next: null }),
+      listCatalogCourses: async ({ schoolId }) => catalog.filter((course) => course.schoolId === schoolId),
+    });
+
+    const umich = await service.searchCourses("umich", "ds");
+    expect(umich.map((course) => [course.id, course.matchKind])).toEqual([
+      ["umich-datasci", "subject_alias"],
+      ["umich-threads", "title_keyword"],
+    ]);
+    expect((await service.searchCourses("umich", "data science 306"))[0].id).toBe("umich-datasci");
+
+    const madison = await service.searchCourses("uw-madison", "ds");
+    expect(madison.map((course) => [course.id, course.matchKind])).toEqual([["madison-ds", "code_prefix"]]);
+  });
+
   it("缩写按学校映射：密歇根的 cs 是 EECS", async () => {
     const service = createCourseService(createCatalog());
     const result = await service.searchCourses("umich", "cs280");
@@ -176,8 +198,8 @@ describe("CourseService.searchCourses", () => {
         calls.push("list");
         return catalog.listCatalogCourses(scope);
       },
-      async findCandidateCourses({ schoolId, term, codePrefixes, titleTerm }) {
-        calls.push(`find:${codePrefixes.join("|")}:${titleTerm}`);
+      async findCandidateCourses({ schoolId, term, codePrefixes, titleTerms }) {
+        calls.push(`find:${codePrefixes.join("|")}:${titleTerms.join("|")}`);
         return COURSES.filter(
           (course) =>
             course.schoolId === schoolId &&
@@ -185,7 +207,7 @@ describe("CourseService.searchCourses", () => {
             (codePrefixes.some((prefix) =>
               course.code.toUpperCase().replace(/[^A-Z0-9]/g, "").startsWith(prefix),
             ) ||
-              course.title.toLowerCase().includes(titleTerm)),
+              titleTerms.some((titleTerm) => course.title.toLowerCase().includes(titleTerm))),
         );
       },
     });
@@ -231,14 +253,14 @@ describe("CourseService.searchCourses", () => {
     const current = await service.searchCourses("uw-madison", "STAT 301");
     expect(current.map((course) => course.term)).toEqual(["2026-fall"]);
 
-    const next = await service.searchCourses("uw-madison", "STAT 301", "2027-spring");
+    const next = await service.searchCourses("uw-madison", "STAT 301", { term: "2027-spring" });
     expect(next.map((course) => course.id)).toEqual(["course-next-term"]);
 
     for (const term of ["2025-fall", "2099-fall", ""]) {
-      const fallback = await service.searchCourses("uw-madison", "STAT 301", term);
+      const fallback = await service.searchCourses("uw-madison", "STAT 301", { term: term });
       expect(fallback.map((course) => course.term), term).toEqual(["2026-fall"]);
     }
     // 密歇根没开放下学期：传了下学期也按当前学期。
-    expect(await service.searchCourses("umich", "STAT 301", "2027-spring")).toEqual([]);
+    expect(await service.searchCourses("umich", "STAT 301", { term: "2027-spring" })).toEqual([]);
   });
 });

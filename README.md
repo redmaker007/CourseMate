@@ -10,6 +10,7 @@
 - 开发或排障：[任务与代码索引](docs/README.md)；按任务选择文档，不需要通读所有交接。
 - 找“操作手册”：见下方六个入口。
 - 协作规则：[CONTRIBUTING.md](CONTRIBUTING.md)；业务术语：[CONTEXT.md](CONTEXT.md)。
+- iPhone 客户端：[Expo 工程与内测签名说明](apps/ios/README.md)。在 `apps/ios` 单独安装依赖和运行检查。
 
 ## 操作手册
 
@@ -22,6 +23,7 @@
 | 所有者与管理员、管理页日常操作 | [管理页与平台角色](docs/runbooks/platform-admin.md) |
 | 每天检查与处理举报、证据到期清理 | [处理举报](docs/runbooks/report-handling.md) |
 | 内容过滤词表的增删、自查与误伤处理 | [维护内容过滤词表](docs/runbooks/content-filter.md) |
+| App Store 审核账号的建立、提交前续期与重建 | [审核账号](docs/runbooks/app-review-account.md) |
 | 课表预演、导入与当前学期课程生成 | [录入课程](docs/runbooks/seed-courses.md) |
 | 向学校申请课程数据 | [申请课程数据授权](docs/runbooks/request-course-data.md) |
 

@@ -1,6 +1,6 @@
 # 当前状态
 
-## 2026-12-06：加课可选「当前学期 + 下学期」（待合并、待应用、待发布）
+## 2026-12-06：加课可选「当前学期 + 下学期」（12-17 已并入最新 main，待合并、待应用、待发布）
 
 队友提出想在搜课、加课时选下学期（例如 SP28、FALL 27），选课时提前进群。用户选方案 B，见 [ADR-0014](adr/0014-next-term-enrollment.md)。分支 `feature/next-term-enrollment`。
 
@@ -9,16 +9,42 @@
 - **移动接口**：搜索可选 `term`，响应新增 `nextTerm`、`upcoming`，都是新增字段，已写进[移动课程交接](handoffs/mobile-courses-api.md)末节。**需要通知丹尼**。
 - **未改**：好友页和按邮箱找人的「共同课程」仍只算当前学期；按日期自动切学期、每学期自动拉课表另行决定。
 - **验证**：新增 `next-term-enrollment.test.ts`（完整迁移链，真实角色：开放、加入、退出、关闭归档、重新开放、切换学期、保存单门课、权限）；服务、移动接口、大厅页测试已补。本次 `npm test` 132 文件／960 项 → build → lint → typecheck 通过，test 和 lint 排除了 `.claude/worktrees/`。`database.ts` 是手工补的新列和函数，应用迁移后要从生产重新生成。**没有做浏览器实测**：本地 `.env.local` 连生产库，生产库还没有这条迁移。
+- **12-17 合并 main**：搜索联想（#94）、课程详情页与课友名单都改为按开放学期判断。联想接口（网页 `/api/courses/suggestions`、手机 `courses/suggestions`）新增可选 `term`，不在开放学期返回 400，响应多 `nextTerm` 与实际搜索的 `term`；网页选了下学期时联想和提交都带上该学期。课程详情（含 `scope=current`）对下学期课程视为可加入，响应多 `nextTerm` 与 `upcoming`。
 - **上线顺序**：先应用迁移，再发布前端。新前端会读 `next_term` 和 `upcoming`，所以不能先发前端；迁移先上线时旧前端照常可用。
 
-## 2026-12-05：初始禁词表已入库；内容过滤补上繁体（待合并、待应用）
+## 2026-12-17：课程搜索联想与课号纠错（#94 已合并上线网站，TestFlight build 8 已提交）
+
+- **功能（Danny，#93）**：网页和 App 同一个输入框补全学科与课号（如 `CO` → COMP SCI → 537），课号打错一位给相邻建议（`cs547` → 537），学科拼错一个字母也会纠正。点选后先进课程详情页，不会自动加课。新增网页 `GET /api/courses/suggestions` 与手机 `GET /courses/suggestions`，详情接口可带 `scope=current`；无迁移，旧版 App 不受影响。
+- **#94 在 #93 基础上补充**（Danny 的两个提交原样保留）：
+  - 课号前缀查询加索引范围条件。生产实测 UMich 搜「S」的单轮查询约 80ms → 约 5ms（原先带排序时会从本校第一门课一路扫过 1.8 万行），学科联想一次输入最多 8 轮。生产全部 34,509 个规范化课号只含 0-9、A-Z，库排序（en_US）与字节序一致，范围只缩小扫描，结果仍由 like 判定。
+  - 网页加课成功后直接进课程群聊（#93 改成停在详情页）；失败仍留在详情页提示重试。
+  - 网页课程详情页显示课程简介（与 App 一致）。
+- **仍未覆盖**：学科纠错与「同号换学科」两条兜底查询是全表正则扫描，生产单次约 30–40ms，只在没有直接命中时各跑一次，暂不处理。未在生产或真机走查；Danny 列的原始漏搜反馈根因仍未确认。
+- **验证**：网页 `npm test` 136 文件／994 项 → build → lint → typecheck 通过；App 代码与 #93 相同，46 项测试、lint、typecheck 通过（12-17 在 #93 上运行）。
+- **上线**：#94 合并为 c7a7c7e，12-17 从干净 main 用 CLI 发布生产（cle1，`/api/mobile/v1/courses/suggestions` 未登录返回 401，网页 `/api/courses/suggestions` 未登录跳登录）。EAS production build 8 已提交 TestFlight，待 Apple 处理后真机走查。#93 待关闭。
+
+## 2026-12-09：课程页加课友列表与课程简介，私聊显示共同课程（已上线网站，TestFlight build 7 已提交）
+
+- **App**：课程页（点课程先进的页面）在群聊入口下加「课程简介」（学分、通常开课学期、先修，简介默认收起）和「同课同学」：好友点开看资料，对方已申请点开去处理，其他人可直接加好友（写附言）。私聊最上方加对方资料卡与共同课程。
+- **手机接口**：新增 `GET /courses/{id}/members`；课程详情加 `info`；私聊状态原本就返回 `otherMemberId`，App 现在用上。见[移动课程交接](handoffs/mobile-courses-api.md)。
+- **网页**：课程页成员栏上方加课程简介，单独流式读取，不改变 `getCourseRoom` 的两次数据库调用。课友列表、好友卡片的共同课程网页原本就有。
+- **权限**：课友名单复用网页同源的 `get_course_room` + `list_course_member_relationships`；简介读 `course_catalog` 走既有 RLS（已完成引导、当前学校）。不需要迁移，不新增可见范围。
+- **数据**：生产只有 UW–Madison 目录有简介 / 学分 / 先修（4,988 门全有），UMich、MSU 为 0，这两校页面不显示简介块，要等重新导入带简介的目录。
+- **验证**：网页 `npm test` 133 文件／951 项 → build → lint → typecheck 通过；App 43 项测试、lint、typecheck、build 通过。未在生产或真机走查。12-09 #91 合并（15d6a20），同日从全新 main 克隆用 CLI 发布生产（cle1；新接口未登录 401、POST 405，路由已上线），随后 TestFlight 正式构建 7（EAS ded701bb）已提交 App Store Connect，待 Apple 处理后真机走查。
+
+## 2026-12-05：密歇根搜「ds」找不到 DATASCI（12-08 已合并，待发布前端）
+
+缩写表没有数据科学：密歇根学科代码是 `DATASCI`（生产 17 门），没有以 DS 开头的课号，搜 `ds` 只剩课名里碰巧含 ds 的结果（Threads、SolidStruct…）。新增缩写 ds / datasci / data science → 密歇根 `DATASCI`；UW–Madison（33 门）和 MSU（32 门）的 `DS` 是另一个学科，按原文搜，不加映射。本次 `npm test` 130 文件／938 项 → build → lint → typecheck 通过。合并后需重新发布前端（App 共用该接口，不用重新打包），未在生产走查。
+
+## 2026-12-05：初始禁词表已入库；内容过滤补上繁体（已合并并应用到生产）
 
 - **词表**：用户已在生产 SQL Editor 填入 81 个词（辱骂、色情、仇恨、威胁、自残煽动等类别，用户确认认可），词本身不进仓库。11-28 条目里“过滤还没有实际作用”自此不再成立；之后还会继续加词。
 - **繁体**：原规范化只做全角、大小写和零宽字符，简体词拦不住繁体或简繁混写。用户选方案 B：迁移 `202612050001_content_filter_traditional_to_simplified.sql` 在规范化第一步逐字繁转简（2,476 字，由 Windows 系统繁简转换生成，另补 後/於/麼/麽/裏），用 jsonb 查表；已有词改写为简体，转换后重复的只留最早一条。词表以后只需写简体，见[词表手册](runbooks/content-filter.md)。
 - **性能**（本地 PGlite）：2,000 字消息每次检查约 2.3ms → 3.8ms；最初用 `translate` 实现约 46ms，已弃用。
 - **测试**：新增 `content-filter-traditional.test.ts`（先跑到上一条迁移造简繁词，再应用本迁移）。
 - 12-05 用户确认：Madison 搜「cs」修复（下一条）在生产可用；App 私信修复迁移 `202612030001` 已在生产，私信测试正常。
-- **未合并、未应用到生产**。网页和 App 不需要重新发布。
+- 12-05 经用户同意合并 PR #86（`main` `3065f30`）；dry run 确认只有这一条待推，`supabase db push --linked --yes` 应用到生产（`CourseMate-east`）。网页和 App 不需要重新发布。
+- **生产只读核对**：迁移历史最新 `202612050001`；`content_filter_to_simplified` 存在，`content_filter_normalize` 已调用它；anon／authenticated 都不能执行这两个函数；词表共 84 个词，查不到常见繁体字（已全部存成简体）。只读角色不能调用判定函数，所以**没有在生产实际验证拦截**，待用户用测试账号发一条繁体禁词确认。
 
 ## 2026-12-04：UW–Madison 搜「cs」仍搜不到 Computer Science（12-05 已合并并发布）
 
@@ -28,12 +54,12 @@ PR #65 的缩写表本身没错（`uw-madison` → `COMP SCI`，生产学科代�
 - 测试：按生产数量复现的课程服务测试 + 新增 Supabase 适配器测试。本次 `npm test` 130 文件／937 项 → build → lint → typecheck 通过；未在生产网站走查。
 - 12-05 经用户同意合并 PR #83（`main` `654ec6d`），从全新克隆的 `main` 用 CLI 发布生产（`dpl_NrEnhnyL6ErNegeaXcxQrwgXLftD`，`course-mate-three.vercel.app` 已指向该部署，函数区域 `cle1`）。网页与 App 接口共用该搜索服务，App 不用重新打包。**未验证**：还没有登录后在生产搜索走查。
 
-## 2026-12-03：App 私信打不开（手机接口读不到私聊已读位置）
+## 2026-12-03：App 私信打不开（手机接口读不到私聊已读位置，已修复并应用）
 
 12-02 首个 iOS 内测（TestFlight，连生产）发现：课程群聊正常，打开任何私信都提示无法使用。生产请求日志显示 `GET /api/mobile/v1/conversations/<私聊 id>` 一律 404；Supabase 接口日志显示后端读完 `conversation_members` 就返回，没有调用 `get_direct_conversation_view`。原因：`conversation_members` 只有课程群读取策略（`202609100001`），手机接口 `readMobileConversationState` 以成员身份直接读自己的已读 / 清除位置，私聊里读不到，按“不是成员”返回 404。网页私聊走 security definer 函数，不受影响；手机接口测试用的是模拟数据库，所以没测出来。不是搬库遗漏（11-30 结构比对一致）。
 
 - 迁移 `202612030001_direct_conversation_member_self_read.sql`：私聊成员只能读自己那一行，仍要求能访问该私聊（已完成引导、未停用、是成员）；读不到对方的已读位置。完整迁移链 + 真实 RLS 测试；去掉该迁移时测试全部失败。
-- **待用户同意后应用到生产**；网页和 App 都不需要重新发布。
+- 12-03 经用户同意合并（PR #78）并应用到生产 `CourseMate-east`；应用后只读跑 `scripts/schema-drift-check.mjs`，输出“结构一致”（1,319 个对象）。网页和 App 都不需要重新发布。
 
 ## 2026-11-30：生产库与迁移链整库结构比对（差异已修复，12-01 复查一致）
 
@@ -49,6 +75,13 @@ PR #65 的缩写表本身没错（`uw-madison` → `COMP SCI`，生产学科代�
 - 修复：迁移 `202611290001_restore_auth_user_triggers.sql` 重建两个触发器，并给已确认邮箱、没有成员账号的用户按域名补登记（生产当时只有 1 个，即审核别名账号）。PGlite 测试模拟搬迁后的状态。
 - 迁移手册第 5 步加了 `auth.users` 触发器与孤立用户的核对。
 - 11-29 经用户同意已应用到生产：三个触发器齐全、孤立用户为 0，新注册恢复正常；不需要重新发布前端。
+
+## 2026-11-28：App Store 审核账号方案（文档，未建账号）
+
+审核员没有学校邮箱、收不到验证码，无法登录。方案：用学校邮箱的 `+` 别名（如 `name+appreview@umich.edu`）另建一个普通成员账号并设密码，审核员用密码登录；再建一个“同学”别名账号预先互加好友、互发私信，方便审核员试举报和拉黑。每次提交前由我们用验证码登录一次，把 ADR-0011 的 30 天重新算起。不改代码和登录规则。步骤与 App Store Connect 的 Notes 模板见[审核账号手册](runbooks/app-review-account.md)。
+
+- 依据：准入只按 `@` 后的域名判断，`+` 别名已有测试覆盖；2026-11-28 只读查询生产库，开放的域名为 `msu.edu`、`umich.edu`、`wisc.edu`。
+- **仍待用户**：确认自己的学校邮箱收得到 `+` 别名，再建两个账号；提交前请丹尼核对 Notes 里写的 App 界面入口名称。如果学校不支持 `+` 别名，需要另走 ADR 给审核账号开例外。
 
 ## 2026-11-28：上架前治理功能上线（举报、过滤、停用、政策页、网页注销）
 

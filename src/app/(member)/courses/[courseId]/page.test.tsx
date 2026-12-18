@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ getCurrentMember: vi.fn() }));
-const queries = vi.hoisted(() => ({ getCourseRoom: vi.fn() }));
+const queries = vi.hoisted(() => ({ getCourseRoom: vi.fn(), getCourseInfo: vi.fn(async () => null) }));
 const navigation = vi.hoisted(() => ({
   redirect: vi.fn((path: string) => {
     throw new Error(`NEXT_REDIRECT:${path}`);
