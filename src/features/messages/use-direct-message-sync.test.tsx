@@ -279,6 +279,33 @@ describe("聊天消息在不同到达顺序下保持一致", () => {
     expect(screen.queryByText(ownMessage.body)).toBeNull();
   });
 
+  it("向前复核跨页失败时保持原历史边界，重试能接回中间的完整分页", async () => {
+    const range = (start: number, count: number) =>
+      Array.from({ length: count }, (_, index) => message(String(start + index)));
+    let failed = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const after = Number(new URL(url, "https://example.test").searchParams.get("after"));
+      if (after === 199 && !failed) {
+        failed = true;
+        return new Response(null, { status: 503 });
+      }
+      const messages = range(after + 1, Math.min(100, 350 - after));
+      return Response.json({ messages, hasMore: messages.length === 100 });
+    }));
+    const { result } = renderHook(() => useDirectMessageSync({
+      conversationId: message("350").conversationId,
+      initialMessages: range(301, 50),
+      initialHasOlderMessages: true,
+    }));
+    const inserted = realtime.channel.on.mock.calls.at(-1)![2];
+    await act(async () => { inserted({ new: { id: 100 } }); });
+    expect(failed).toBe(true);
+    expect(result.current.messages[0].id).toBe("301");
+    await act(async () => { await result.current.backfill(); });
+    expect(result.current.messages).toEqual(range(100, 251));
+    expect(result.current.syncedThrough).toBe("350");
+  });
+
   it("补拉时区分登录失效和临时故障，恢复后清除提示", async () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce({ status: 401, ok: false })

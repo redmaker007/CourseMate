@@ -110,6 +110,8 @@ export function useMessageSync<T extends { id: MessageId }>({
               cursor = id === BigInt(1) ? defaultAfter : String(id - BigInt(1));
             }
           }
+          // 回退复核可能跨越多页。整段接上后再展示，避免失败时把历史入口移到缺口之前。
+          const received: T[] = [];
           let hasMore = true;
           while (hasMore) {
             const response = await fetch(pageUrl("after", cursor), {
@@ -124,13 +126,18 @@ export function useMessageSync<T extends { id: MessageId }>({
               messages: T[];
               hasMore: boolean;
             };
-            mergeIncoming(payload.messages);
             const latest = payload.messages.at(-1)?.id;
-            if (latest === undefined || (cursor !== null && BigInt(latest) <= BigInt(cursor))) break;
+            if (latest === undefined) {
+              if (payload.hasMore) return false;
+              break;
+            }
+            if (cursor !== null && BigInt(latest) <= BigInt(cursor)) return false;
+            received.push(...payload.messages);
             cursor = latest;
             if (newest === undefined || BigInt(latest) > BigInt(newest)) newest = latest;
             hasMore = payload.hasMore;
           }
+          mergeIncoming(received);
           for (const id of batch) pendingInserts.current.delete(id);
         } while (resyncRequestedRef.current);
         // 同步中的通知全部核对完成后，才允许已读位置前进。清除期间不能倒退。
