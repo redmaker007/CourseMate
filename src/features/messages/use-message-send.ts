@@ -23,12 +23,14 @@ export type MessageSendAttempt = {
 
 export function useMessageSend<T, S extends SendState<T>>({
   action,
+  currentUserId,
   fixedFields,
   initialState,
   onSaved,
   onStart,
 }: {
   action: SendAction<S>;
+  currentUserId: string;
   fixedFields: Record<string, string>;
   initialState: S;
   onSaved(message: T): void;
@@ -40,13 +42,31 @@ export function useMessageSend<T, S extends SendState<T>>({
   const requestVersions = useRef(new Map<string, number>());
   const timeoutHandles = useRef(new Set<ReturnType<typeof setTimeout>>());
 
+  // 补拉也能确认发送。只认本人消息，撤销对应请求版本，让超时和迟到的失败回调失效。
+  const confirmMessages = useCallback((
+    messages: readonly { senderId: string | null; clientMessageId?: string | null }[],
+  ) => {
+    if (!requestVersions.current.size) return;
+    const confirmed = new Set<string>();
+    for (const row of messages) {
+      if (row.senderId === currentUserId && row.clientMessageId &&
+          requestVersions.current.delete(row.clientMessageId)) {
+        confirmed.add(row.clientMessageId);
+      }
+    }
+    if (!confirmed.size) return;
+    setAttempts((current) => current.filter((attempt) => !confirmed.has(attempt.clientMessageId)));
+    setState((current) => current.clientMessageId && confirmed.has(current.clientMessageId)
+      ? initialState : current);
+  }, [currentUserId, initialState]);
+
   useEffect(() => () => {
     for (const timeoutHandle of timeoutHandles.current) {
       clearTimeout(timeoutHandle);
     }
   }, []);
 
-  const formAction = useCallback((formData: FormData) => {
+  const send = useCallback((formData: FormData, isRetry: boolean) => {
     const clientMessageId = String(
       formData.get("clientMessageId") || crypto.randomUUID(),
     );
@@ -58,7 +78,7 @@ export function useMessageSend<T, S extends SendState<T>>({
       ...current.filter((attempt) => attempt.clientMessageId !== clientMessageId),
       { clientMessageId, body, status: "sending" },
     ]);
-    onStart();
+    if (!isRetry) onStart();
     const timeoutHandle = setTimeout(() => {
       timeoutHandles.current.delete(timeoutHandle);
       if (requestVersions.current.get(clientMessageId) !== requestVersion) return;
@@ -116,6 +136,8 @@ export function useMessageSend<T, S extends SendState<T>>({
       });
   }, [action, onSaved, onStart, state]);
 
+  const formAction = useCallback((formData: FormData) => send(formData, false), [send]);
+
   const retry = useCallback((clientMessageId: string) => {
     const attempt = attempts.find(
       (candidate) => candidate.clientMessageId === clientMessageId,
@@ -131,8 +153,8 @@ export function useMessageSend<T, S extends SendState<T>>({
     }
     formData.set("clientMessageId", attempt.clientMessageId);
     formData.set("body", attempt.body);
-    formAction(formData);
-  }, [attempts, fixedFields, formAction, pending]);
+    send(formData, true);
+  }, [attempts, fixedFields, send, pending]);
 
-  return { attempts, formAction, pending, retry, state };
+  return { attempts, confirmMessages, formAction, pending, retry, state };
 }

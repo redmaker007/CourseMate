@@ -1,7 +1,5 @@
 "use client";
 
-import { useCallback } from "react";
-
 import { mergeMessages } from "@/lib/message-sync";
 import { useMessageSync } from "@/lib/use-message-sync";
 
@@ -11,12 +9,14 @@ export function useDirectMessageSync({
   conversationId,
   initialMessages,
   initialHasOlderMessages,
+  onMessages,
 }: {
   conversationId: string;
   initialMessages: DirectMessage[];
   initialHasOlderMessages: boolean;
+  onMessages?(messages: DirectMessage[]): void;
 }) {
-  const sync = useMessageSync({
+  return useMessageSync({
     apiPath: `/api/messages/${encodeURIComponent(conversationId)}`,
     channelName: `direct:${conversationId}`,
     conversationId,
@@ -24,16 +24,6 @@ export function useDirectMessageSync({
     initialHasOlderMessages,
     initialMessages,
     merge: mergeMessages,
+    onMessages,
   });
-  const { filterMessages } = sync;
-
-  const clearThrough = useCallback(
-    (messageId: string) =>
-      filterMessages(
-        (message) => BigInt(message.id) > BigInt(messageId),
-      ),
-    [filterMessages],
-  );
-
-  return { ...sync, clearThrough };
 }

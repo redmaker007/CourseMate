@@ -71,6 +71,7 @@ describe("chat workspace", () => {
   it("shows history, safe links and marks only the displayed latest message read", async () => {
     const markReadAction = vi.fn().mockResolvedValue("updated");
     sync.useDirectMessageSync.mockReturnValue({
+      syncedThrough: MESSAGE.id,
       messages: [MESSAGE],
       connected: true,
       hasOlderMessages: false,
@@ -111,6 +112,7 @@ describe("chat workspace", () => {
       .mockResolvedValueOnce("unavailable")
       .mockResolvedValueOnce("updated");
     sync.useDirectMessageSync.mockReturnValue({
+      syncedThrough: MESSAGE.id,
       messages: [MESSAGE],
       connected: true,
       hasOlderMessages: false,
@@ -159,6 +161,7 @@ describe("chat workspace", () => {
         () => new Promise<string>((resolve) => { resolveLatest = resolve; }),
       );
     const syncResult = {
+      syncedThrough: MESSAGE.id,
       messages: [MESSAGE],
       connected: true,
       hasOlderMessages: false,
@@ -185,6 +188,7 @@ describe("chat workspace", () => {
 
     sync.useDirectMessageSync.mockReturnValue({
       ...syncResult,
+      syncedThrough: NEXT_MESSAGE.id,
       messages: [MESSAGE, NEXT_MESSAGE],
     });
     rerender(<ChatWorkspace {...props} />);
@@ -294,7 +298,9 @@ describe("chat workspace", () => {
     });
     await waitFor(() => expect(screen.getByText(/发送失败/)).toBeTruthy());
     expect(screen.getByRole("img", { name: "发送失败" })).toBeTruthy();
+    fireEvent.change(input, { target: { value: "下一条草稿" } });
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect((input as HTMLTextAreaElement).value).toBe("下一条草稿");
     await waitFor(() => expect(sendAction).toHaveBeenCalledTimes(2));
     const retryForm = sendAction.mock.calls[1][1];
     expect(retryForm.get("clientMessageId")).toBe(generatedId);

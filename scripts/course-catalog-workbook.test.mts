@@ -35,6 +35,23 @@ async function workbookFrom(sheets: Record<string, unknown[][]>) {
 }
 
 describe("parseCatalogWorkbook", () => {
+  it("按索引指定的分页对账，区分空数量和实际的零门课", async () => {
+    const workbook = await workbookFrom({
+      Index: [
+        INDEX_HEADER,
+        ["1", "CS", "Computer Science", 1, "Courses"],
+        ["2", "MATH", "Mathematics", null, "MATH"],
+        ["3", "ART", "Art", 0, ""],
+      ],
+      Courses: [COURSE_HEADER, ["CS 101", "Intro"]],
+      MATH: [COURSE_HEADER, ["MATH 101", "Algebra"]],
+      ART: [COURSE_HEADER, ["ART 101", "Drawing"]],
+    });
+    expect(parseCatalogWorkbook(workbook).mismatches).toEqual([
+      { subject: "ART", expected: 0, actual: 1 },
+    ]);
+  });
+
   it("读索引页、解析各院系分页、去重，并拿 Course Count 对账", async () => {
     const workbook = await workbookFrom({
       Index: [

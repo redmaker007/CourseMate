@@ -105,6 +105,20 @@ describe("course Server Actions", () => {
     expect(cache.revalidatePath).toHaveBeenCalledWith(`/courses/${COURSE_ID}`);
   });
 
+  it.each(["unauthenticated", "not_allowed", "not_available", "idempotency_conflict", "content_rejected"])(
+    "课程发送返回 %s 时不提示原样重试",
+    async (status) => {
+      operations.sendCourseMessage.mockResolvedValue({ status });
+      const form = new FormData();
+      form.set("courseId", COURSE_ID);
+      form.set("conversationId", CONVERSATION_ID);
+      form.set("clientMessageId", CLIENT_MESSAGE_ID);
+      form.set("body", "hello");
+      expect(await sendCourseMessageAction(initialCourseMessageActionState, form))
+        .toMatchObject({ status: "invalid", attemptedBody: "hello" });
+    },
+  );
+
   it("does not expose production initialization errors", async () => {
     boundary.create.mockRejectedValue(new Error("private database detail"));
     const formData = new FormData();

@@ -277,6 +277,9 @@ export function FriendCard({
               显示名称：{friend.displayName}
             </p>
           ) : null}
+          {friend.sendStatus === "readonly" ? (
+            <p className="mt-1 text-xs text-muted">当前仅可查看聊天记录</p>
+          ) : null}
           {friend.sendStatus === "blocked" ? (
             <p className="mt-1 text-xs font-semibold text-badge">
               {blockStatusLabel(friend.blockStatus)}，双方不能发送消息。

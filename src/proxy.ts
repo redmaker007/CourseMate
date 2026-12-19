@@ -5,18 +5,16 @@ import { updateSession } from "@/lib/supabase/proxy";
 
 const SESSION_RESPONSE_HEADERS = ["cache-control", "expires", "pragma"];
 
-function redirectWithSessionState(url: URL, sessionResponse: NextResponse) {
-  const redirectResponse = NextResponse.redirect(url);
-
+function withSessionState(response: NextResponse, sessionResponse: NextResponse) {
   for (const cookie of sessionResponse.cookies.getAll()) {
-    redirectResponse.cookies.set(cookie);
+    response.cookies.set(cookie);
   }
   for (const name of SESSION_RESPONSE_HEADERS) {
     const value = sessionResponse.headers.get(name);
-    if (value) redirectResponse.headers.set(name, value);
+    if (value) response.headers.set(name, value);
   }
 
-  return redirectResponse;
+  return response;
 }
 
 /**
@@ -35,9 +33,19 @@ export async function proxy(request: NextRequest) {
   const access = resolveProtectedAccess(pathname, memberSession);
 
   if (access.status === "redirect_to_login") {
+    // 消息客户端读取 JSON。搜课联想、页面和 /api/ping 保留登录跳转。
+    if (/^\/api\/(?:messages\/[^/]+|courses\/[^/]+\/messages)\/?$/.test(pathname)) {
+      return withSessionState(
+        NextResponse.json({ error: "unauthorized" }, {
+          status: 401,
+          headers: { "Cache-Control": "private, no-store" },
+        }),
+        response,
+      );
+    }
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", access.nextPath);
-    return redirectWithSessionState(loginUrl, response);
+    return withSessionState(NextResponse.redirect(loginUrl), response);
   }
 
   return response;

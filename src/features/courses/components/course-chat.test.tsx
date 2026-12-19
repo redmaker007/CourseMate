@@ -237,7 +237,9 @@ describe("CourseChat", () => {
       });
     });
     await waitFor(() => expect(screen.getByText(/发送失败/)).toBeTruthy());
+    fireEvent.change(input, { target: { value: "下一条草稿" } });
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect((input as HTMLTextAreaElement).value).toBe("下一条草稿");
     await waitFor(() =>
       expect(sendCourseMessageAction).toHaveBeenCalledTimes(2),
     );
@@ -308,6 +310,22 @@ describe("CourseChat", () => {
       },
     }));
     expect(screen.getAllByText("hello")).toHaveLength(1);
+  });
+
+  it("内容被拒绝时保留失败消息，不提供无效的重试按钮", async () => {
+    vi.mocked(sendCourseMessageAction).mockResolvedValueOnce({
+      status: "invalid",
+      message: "请修改内容",
+    });
+    render(<CourseChat archived={false} conversationId={CONVERSATION_ID}
+      courseId={COURSE_ID} currentUserId="member-1" hasOlderMessages={false}
+      initialMessages={INITIAL} />);
+    const input = screen.getByLabelText("消息内容");
+    fireEvent.change(input, { target: { value: "待修改" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(await screen.findByText("请修改内容")).toBeTruthy();
+    expect(screen.getByText("待修改")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
   });
 
   it("renders archived history without a send form", () => {

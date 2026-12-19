@@ -67,50 +67,52 @@ export function ChatWorkspace({
   sendAction: MutationAction;
   sendStatus: "allowed" | "blocked" | "readonly";
 }) {
-  const sync = useDirectMessageSync({
-    conversationId,
-    initialMessages,
-    initialHasOlderMessages,
-  });
-  const { clearThrough, mergeIncoming } = sync;
   const [body, setBody] = useState("");
-  const onSaved = useCallback(
-    (message: DirectMessage) => mergeIncoming([message]),
-    [mergeIncoming],
-  );
   const onStart = useCallback(() => setBody(""), []);
-  const submitClear: MutationAction = async (previousState, formData) => {
-    const result = await clearAction(previousState, formData);
-    if (result.status === "updated" && result.throughMessageId) {
-      clearThrough(result.throughMessageId);
-    }
-    return result;
-  };
   const {
-    attempts,
+    attempts: visibleAttempts,
+    confirmMessages,
     formAction: sendFormAction,
     pending: sending,
     retry,
     state: sendState,
   } = useMessageSend({
     action: sendAction,
+    currentUserId,
     fixedFields: { conversationId },
     initialState: initialDirectMessageActionState,
-    onSaved,
+    onSaved(message: DirectMessage) {
+      sync.mergeIncoming([message]);
+      // 回执可能先于实时通知到达，主动补齐中间消息再允许清除。
+      void sync.backfill();
+    },
     onStart,
   });
+  const sync = useDirectMessageSync({
+    conversationId,
+    initialMessages,
+    initialHasOlderMessages,
+    onMessages: confirmMessages,
+  });
+  const latestVisibleId = sync.messages.at(-1)?.id;
+  const waitingForSync = latestVisibleId !== sync.syncedThrough;
+  const submitClear: MutationAction = async (previousState, formData) => {
+    if (waitingForSync || !latestVisibleId) return previousState;
+    const result = await clearAction(previousState, formData);
+    if (result.status === "updated" && result.throughMessageId) {
+      sync.clearThrough(result.throughMessageId);
+    }
+    return result;
+  };
   const [clearState, clearFormAction, clearing] = useActionState(
     submitClear,
     initialDirectMessageActionState,
   );
   const lastMarkedRef = useRef<string | null>(null);
   const markingRef = useRef<string | null>(null);
-  const latestMessageId = sync.messages.at(-1)?.id;
+  const latestMessageId = sync.syncedThrough;
   const bodyLength = Array.from(body.trim()).length;
   const bodyInvalid = bodyLength < 1 || bodyLength > 4000;
-  const visibleAttempts = attempts.filter((attempt) => !sync.messages.some(
-    (message) => message.clientMessageId === attempt.clientMessageId,
-  ));
 
   useEffect(() => {
     const markWhenVisible = () => {
@@ -190,7 +192,7 @@ export function ChatWorkspace({
           {otherDisplayName}
         </h1>
         <span className="ml-auto shrink-0 text-xs text-muted">
-          {sync.connected ? "实时连接" : "正在同步"}
+          {sync.sessionExpired ? "登录已失效，请重新登录" : sync.connected ? "实时连接" : "正在同步"}
         </span>
         {otherMemberId ? (
           <Link
@@ -321,18 +323,20 @@ export function ChatWorkspace({
           ) : null}
         </form>
         <div className="mt-1.5 flex items-center justify-between gap-3">
-          {latestMessageId ? (
+          {latestVisibleId ? (
             <form action={clearFormAction} className="flex min-w-0 items-center gap-3">
               <input name="conversationId" type="hidden" value={conversationId} />
-              <input name="throughMessageId" type="hidden" value={latestMessageId} />
+              <input name="throughMessageId" type="hidden" value={latestVisibleId} />
               <button
                 className="shrink-0 text-xs text-muted underline hover:text-ink disabled:opacity-50"
-                disabled={clearing}
+                disabled={clearing || waitingForSync}
                 type="submit"
               >
                 清除我的历史
               </button>
-              {clearState.status !== "idle" ? (
+              {waitingForSync ? (
+                <span role="status" className="text-xs text-muted">同步完成后可清除</span>
+              ) : clearState.status !== "idle" ? (
                 <span aria-live="polite" className="truncate text-xs text-muted">
                   {clearState.message}
                 </span>

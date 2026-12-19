@@ -44,7 +44,7 @@ export type FriendListItem = {
   gradYear: number | null;
   sharedCourses: SharedCourseView[];
   hidden: boolean;
-  sendStatus: "allowed" | "blocked";
+  sendStatus: "allowed" | "blocked" | "readonly";
   blockStatus: MemberBlockStatus;
   conversationId: string;
 };

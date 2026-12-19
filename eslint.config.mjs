@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Expo 客户端使用自己的 ESLint 配置。
     "apps/ios/**",
+    // 本地工作树和导出材料有独立的依赖与检查流程。
+    "tmp/**",
+    ".tmp/**",
+    "output/**",
   ]),
 ]);
 

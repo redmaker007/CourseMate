@@ -54,7 +54,9 @@ export function createChat(request: StudentRequest) {
       };
     },
     async messages(id: string, window: Window = {}) {
-      const result = await request(route(id) + '/messages' + query({ ...window, limit: 50 }), 'loaded');
+      // 有固定上界的后台补拉使用接口允许的最大页，首次打开和手动翻页保持小页。
+      const limit = window.through === undefined ? 50 : 200;
+      const result = await request(route(id) + '/messages' + query({ ...window, limit }), 'loaded');
       const messages = array(result.messages, row => message(row, id));
       const pagination = record(result.page);
       const ascending = window.after !== undefined;

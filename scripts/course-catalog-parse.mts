@@ -21,6 +21,7 @@ export type SubjectRef = {
   sourceSubjectCode?: string;
   /** 索引页声明的课程数，用于导入后对账。 */
   expectedCourseCount?: number;
+  sheetName?: string;
 };
 
 export type CatalogRecord = {
@@ -267,12 +268,13 @@ function readSubjectIndex(sheet: WorksheetLike): SubjectRef[] {
     const shortName = cleanRequired(cells[1]);
     if (!shortName) return;
 
-    const count = Number(cleanCell(cells[3]));
+    const count = Number(cleanCell(cells[3]) ?? Number.NaN);
     subjects.push({
       shortName,
       fullName: cleanCell(cells[2]) ?? undefined,
       sourceSubjectCode: cleanCell(cells[0]) ?? undefined,
-      expectedCourseCount: Number.isFinite(count) ? count : undefined,
+      expectedCourseCount: Number.isSafeInteger(count) && count >= 0 ? count : undefined,
+      sheetName: cleanCell(cells[4]) ?? undefined,
     });
   });
   return subjects;
@@ -336,7 +338,7 @@ export function parseCatalogWorkbook(
   const mismatches: CountMismatch[] = [];
   for (const subject of subjects) {
     if (subject.expectedCourseCount === undefined) continue;
-    const actual = perSheetCounts.get(subject.shortName);
+    const actual = perSheetCounts.get(subject.sheetName ?? subject.shortName);
     if (actual === undefined) {
       mismatches.push({
         subject: subject.shortName,
