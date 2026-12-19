@@ -1,5 +1,20 @@
 import { array, boolean, invalid, oneOf, optionalString, page, pathId, query, record, string, type StudentRequest } from './api.ts';
 
+const subjectMatches = ['subject_exact', 'subject_alias', 'subject_prefix', 'subject_suggestion'] as const;
+const courseMatches = ['exact_code', 'subject_alias', 'code_prefix', 'code_suggestion'] as const;
+
+function suggestedSubject(value: unknown) {
+  const row = record(value);
+  return { code: string(row.code), matchKind: oneOf(row.matchKind, subjectMatches) };
+}
+
+function suggestedCourse(value: unknown) {
+  const row = record(value);
+  const id = string(row.id);
+  if (!id) return invalid();
+  return { id, code: string(row.code), title: string(row.title), matchKind: oneOf(row.matchKind, courseMatches) };
+}
+
 function courseSummary(value: unknown) {
   const row = record(value);
   return { id: string(row.id), code: string(row.code), title: string(row.title), term: string(row.term) };
@@ -14,7 +29,7 @@ function enrolled(value: unknown) {
 
 function searchResult(value: unknown) {
   const row = record(value);
-  return { ...courseSummary(row), joined: boolean(row.joined) };
+  return { ...courseSummary(row), joined: boolean(row.joined), codeSuggestion: row.matchKind === 'code_suggestion' };
 }
 
 function info(value: unknown) {
@@ -53,8 +68,16 @@ export function createCourses(request: StudentRequest) {
       const result = await request('/courses/search' + query({ q: phrase.trim(), offset }), 'ok');
       return page(result, 'courses', searchResult, ':' + optionalString(result.currentTerm));
     },
-    async detail(id: string) {
-      const course = detail((await request('/courses/' + pathId(id), 'ok')).course);
+    async suggest(phrase: string) {
+      const result = await request('/courses/suggestions' + query({ q: phrase.trim() }), 'ok');
+      const scope = { schoolId: string(result.schoolId), currentTerm: optionalString(result.currentTerm) };
+      const stage = oneOf(result.stage, ['subject', 'course'] as const);
+      return stage === 'subject'
+        ? { ...scope, stage, suggestions: array(result.suggestions, suggestedSubject) }
+        : { ...scope, stage, suggestions: array(result.suggestions, suggestedCourse) };
+    },
+    async detail(id: string, scope?: 'current') {
+      const course = detail((await request('/courses/' + pathId(id) + query({ scope }), 'ok')).course);
       if (course.id !== id) return invalid();
       return course;
     },
@@ -70,3 +93,4 @@ export function createCourses(request: StudentRequest) {
 export type CoursesApi = ReturnType<typeof createCourses>;
 export type CourseDetail = Awaited<ReturnType<CoursesApi['detail']>>;
 export type Classmate = Awaited<ReturnType<CoursesApi['members']>>[number];
+export type CourseSuggestions = Awaited<ReturnType<CoursesApi['suggest']>>;

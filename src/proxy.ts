@@ -33,8 +33,8 @@ export async function proxy(request: NextRequest) {
   const access = resolveProtectedAccess(pathname, memberSession);
 
   if (access.status === "redirect_to_login") {
-    // 消息客户端读取 JSON。页面和 /api/ping 仍依赖原来的登录跳转。
-    if (pathname.startsWith("/api/messages/") || pathname.startsWith("/api/courses/")) {
+    // 消息客户端读取 JSON。搜课联想、页面和 /api/ping 保留登录跳转。
+    if (/^\/api\/(?:messages\/[^/]+|courses\/[^/]+\/messages)\/?$/.test(pathname)) {
       return withSessionState(
         NextResponse.json({ error: "unauthorized" }, {
           status: 401,

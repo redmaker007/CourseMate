@@ -129,6 +129,15 @@ describe("proxy member session", () => {
     },
   );
 
+  it("未登录时搜课联想仍跳转登录", async () => {
+    supabaseBoundary.authUser = null;
+    const response = await proxy(new NextRequest("https://coursemate.example/api/courses/suggestions?q=cs"));
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://coursemate.example/login?next=%2Fapi%2Fcourses%2Fsuggestions",
+    );
+  });
+
   it("相似路径不能绕过网站保护", async () => {
     supabaseBoundary.authUser = null;
     const response = await proxy(new NextRequest("https://coursemate.example/api/mobile/v10/session"));

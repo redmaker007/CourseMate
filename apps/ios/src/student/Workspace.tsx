@@ -55,7 +55,8 @@ export function Workspace({ api, auth, busy, member, threads }: {
       report: createReporting(request) };
   }, [api, auth]);
   const [tab, setTab] = useState<Tab>('courses');
-  const [courseId, setCourseId] = useState<string | null>(null);
+  const [selectedCourse, setSelectedCourse] = useState<{ id: string; scope?: 'current' } | null>(null);
+  const courseId = selectedCourse?.id ?? null;
   const [searchFocus, setSearchFocus] = useState(0);
   const [friendPage, setFriendPage] = useState<FriendPage | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -94,8 +95,9 @@ export function Workspace({ api, auth, busy, member, threads }: {
   };
   const openTab = (next: Tab) => {
     setTab(next);
-    setCourseId(null);
+    setSelectedCourse(null);
   };
+  const openCourse = (id: string, scope?: 'current') => setSelectedCourse({ id, scope });
   async function submitReport(target: ReportTarget, reason: ReportReason, details: string) {
     const receipt = await clients.report(target, reason, details);
     setReceipts(current => ({ ...current, [reportKey(target)]: receipt }));
@@ -121,9 +123,9 @@ export function Workspace({ api, auth, busy, member, threads }: {
 
   const courseIndex = joined.items.findIndex(item => item.id === courseId);
   const content = tab === 'courses'
-    ? courseId ? <CourseHome key={courseId} api={clients.courses} id={courseId} openChat={openChat} changed={coursesChanged} actions={classmateActions}
+    ? selectedCourse ? <CourseHome key={selectedCourse.id} api={clients.courses} id={selectedCourse.id} scope={selectedCourse.scope} openChat={openChat} changed={coursesChanged} actions={classmateActions}
       color={courseIndex < 0 ? theme.raised : courseColor(courseIndex).bg} />
-      : <CoursesHome api={clients.courses} joined={joined} focusSearch={searchFocus} select={setCourseId} />
+      : <CoursesHome api={clients.courses} joined={joined} focusSearch={searchFocus} select={openCourse} />
     : tab === 'messages' ? <MessagesHome list={direct} openChat={openChat} open={setFriendPage}
       counts={unread.counts} refreshCounts={unread.refresh} />
     : tab === 'me' ? <MeHome api={api} auth={auth} member={member} busy={busy} editProfile={() => setAccount('edit')}
@@ -135,9 +137,9 @@ export function Workspace({ api, auth, busy, member, threads }: {
       id: course.id, label: course.code + ' ' + course.title, text: shortCourseCode(course.code).replace(' ', '\n'),
       bg: courseColor(index).bg, ink: courseColor(index).ink, selected: course.id === courseId,
     })),
-    open: setCourseId,
+    open: openCourse,
     addLabel: '添加课程',
-    add: () => { setCourseId(null); setSearchFocus(value => value + 1); },
+    add: () => { setSelectedCourse(null); setSearchFocus(value => value + 1); },
   } : tab === 'messages' ? {
     items: direct.items.slice(0, railPeople).map(item => {
       const count = Number(item.unreadCount);
