@@ -40,6 +40,25 @@ export function CourseChat({
   initialMessages,
   reportAction,
 }: CourseChatProps) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const onStart = useCallback(() => formRef.current?.reset(), []);
+  const {
+    attempts: visibleAttempts,
+    confirmMessages,
+    formAction,
+    pending,
+    retry,
+    state: actionState,
+  } = useMessageSend({
+    action: sendCourseMessageAction,
+    currentUserId,
+    fixedFields: { courseId, conversationId },
+    initialState: initialCourseMessageActionState,
+    onSaved(message: SyncedCourseMessage) {
+      mergeIncoming([message]);
+    },
+    onStart,
+  });
   const {
     sessionExpired,
     connected,
@@ -53,29 +72,8 @@ export function CourseChat({
     conversationId,
     initialMessages,
     initialHasOlderMessages,
+    onMessages: confirmMessages,
   });
-  const formRef = useRef<HTMLFormElement>(null);
-  const onSaved = useCallback(
-    (message: SyncedCourseMessage) => mergeIncoming([message]),
-    [mergeIncoming],
-  );
-  const onStart = useCallback(() => formRef.current?.reset(), []);
-  const {
-    attempts,
-    formAction,
-    pending,
-    retry,
-    state: actionState,
-  } = useMessageSend({
-    action: sendCourseMessageAction,
-    fixedFields: { courseId, conversationId },
-    initialState: initialCourseMessageActionState,
-    onSaved,
-    onStart,
-  });
-  const visibleAttempts = attempts.filter((attempt) => !messages.some(
-    (message) => message.clientMessageId === attempt.clientMessageId,
-  ));
 
   // 新消息到来时，只有原本就停在底部附近才跟着滚到底，避免打断正在往上翻的人。
   const scrollRef = useRef<HTMLOListElement>(null);

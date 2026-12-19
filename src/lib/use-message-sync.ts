@@ -15,6 +15,7 @@ export function useMessageSync<T extends { id: MessageId }>({
   initialHasOlderMessages,
   initialMessages,
   merge,
+  onMessages,
 }: {
   apiPath: string;
   channelName: string;
@@ -22,6 +23,7 @@ export function useMessageSync<T extends { id: MessageId }>({
   defaultAfter: MessageId | null;
   initialHasOlderMessages: boolean;
   initialMessages: T[];
+  onMessages?(messages: T[]): void;
   merge(current: readonly T[], incoming: readonly T[]): T[];
 }) {
   const [messages, setMessages] = useState(initialMessages);
@@ -34,8 +36,9 @@ export function useMessageSync<T extends { id: MessageId }>({
   const clearedRef = useRef<string | null>(null);
   const syncingRef = useRef<Promise<boolean> | null>(null);
   const resyncRequestedRef = useRef(false);
-  const earliestInsertRef = useRef<bigint | null>(null);
+  const pendingInserts = useRef(new Set<bigint>());
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [needsRetry, setNeedsRetry] = useState(false);
   const [connected, setConnected] = useState(false);
   const [visible, setVisible] = useState(
     () =>
@@ -68,11 +71,12 @@ export function useMessageSync<T extends { id: MessageId }>({
         ? incoming
         : incoming.filter((row) => BigInt(row.id) > BigInt(cleared));
       if (!visibleRows.length) return;
+      onMessages?.(visibleRows);
       const next = merge(messagesRef.current, visibleRows);
       messagesRef.current = next;
       setMessages(next);
     },
-    [merge],
+    [merge, onMessages],
   );
 
   const pageUrl = useCallback(
@@ -90,18 +94,22 @@ export function useMessageSync<T extends { id: MessageId }>({
     }
 
     const request = (async () => {
+      let succeeded = false;
       try {
+        let newest: T["id"] | undefined;
         do {
           resyncRequestedRef.current = false;
-          // 并发事务可能先提交较大的 ID。实时通知只提示补拉起点，正文仍由接口授权。
-          const hint = earliestInsertRef.current;
-          let cursor = afterRef.current;
-          if (hint !== null && cursor !== null && hint <= BigInt(cursor) &&
-              (clearedRef.current === null || hint > BigInt(clearedRef.current)) &&
-              !messagesRef.current.some((row) => BigInt(row.id) === hint)) {
-            cursor = hint === BigInt(1) ? defaultAfter : String(hint - BigInt(1));
+          // 仅在整批分页成功后消费这批通知。请求期间新到的 ID 留给下一轮。
+          const batch = Array.from(pendingInserts.current);
+          let cursor: MessageId | null = newest ?? afterRef.current;
+          if (batch.length && cursor !== null) {
+            const known = new Set(messagesRef.current.map((row) => BigInt(row.id)));
+            for (const id of batch) {
+              if (cursor === null || id > BigInt(cursor) || known.has(id)) continue;
+              if (clearedRef.current !== null && id <= BigInt(clearedRef.current)) continue;
+              cursor = id === BigInt(1) ? defaultAfter : String(id - BigInt(1));
+            }
           }
-          earliestInsertRef.current = null;
           let hasMore = true;
           while (hasMore) {
             const response = await fetch(pageUrl("after", cursor), {
@@ -120,17 +128,23 @@ export function useMessageSync<T extends { id: MessageId }>({
             const latest = payload.messages.at(-1)?.id;
             if (latest === undefined || (cursor !== null && BigInt(latest) <= BigInt(cursor))) break;
             cursor = latest;
-            if (afterRef.current === null || BigInt(latest) > BigInt(afterRef.current)) {
-              afterRef.current = latest;
-              setSyncedThrough(latest);
-            }
+            if (newest === undefined || BigInt(latest) > BigInt(newest)) newest = latest;
             hasMore = payload.hasMore;
           }
+          for (const id of batch) pendingInserts.current.delete(id);
         } while (resyncRequestedRef.current);
+        // 同步中的通知全部核对完成后，才允许已读位置前进。清除期间不能倒退。
+        if (newest !== undefined &&
+            (afterRef.current === null || BigInt(newest) > BigInt(afterRef.current))) {
+          afterRef.current = newest;
+          setSyncedThrough(newest);
+        }
+        succeeded = true;
         return true;
       } catch {
         return false;
       } finally {
+        setNeedsRetry(!succeeded);
         syncingRef.current = null;
       }
     })();
@@ -181,10 +195,7 @@ export function useMessageSync<T extends { id: MessageId }>({
           const id = payload?.new?.id;
           if ((typeof id === "string" && /^[1-9]\d{0,18}$/.test(id)) ||
               (Number.isSafeInteger(id) && id > 0)) {
-            const hint = BigInt(id);
-            if (earliestInsertRef.current === null || hint < earliestInsertRef.current) {
-              earliestInsertRef.current = hint;
-            }
+            pendingInserts.current.add(BigInt(id));
           }
           void backfill();
         },
@@ -224,8 +235,9 @@ export function useMessageSync<T extends { id: MessageId }>({
     };
   }, [backfill]);
 
+  const shouldPoll = visible && (!connected || needsRetry);
   useEffect(() => {
-    if (connected || !visible) return;
+    if (!shouldPoll) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = (failures: number) => {
@@ -239,7 +251,7 @@ export function useMessageSync<T extends { id: MessageId }>({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [backfill, connected, visible]);
+  }, [backfill, shouldPoll]);
 
   return {
     backfill,

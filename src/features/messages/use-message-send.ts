@@ -23,12 +23,14 @@ export type MessageSendAttempt = {
 
 export function useMessageSend<T, S extends SendState<T>>({
   action,
+  currentUserId,
   fixedFields,
   initialState,
   onSaved,
   onStart,
 }: {
   action: SendAction<S>;
+  currentUserId: string;
   fixedFields: Record<string, string>;
   initialState: S;
   onSaved(message: T): void;
@@ -39,6 +41,24 @@ export function useMessageSend<T, S extends SendState<T>>({
   const pending = attempts.some((attempt) => attempt.status === "sending");
   const requestVersions = useRef(new Map<string, number>());
   const timeoutHandles = useRef(new Set<ReturnType<typeof setTimeout>>());
+
+  // 补拉也能确认发送。只认本人消息，撤销对应请求版本，让超时和迟到的失败回调失效。
+  const confirmMessages = useCallback((
+    messages: readonly { senderId: string | null; clientMessageId?: string | null }[],
+  ) => {
+    if (!requestVersions.current.size) return;
+    const confirmed = new Set<string>();
+    for (const row of messages) {
+      if (row.senderId === currentUserId && row.clientMessageId &&
+          requestVersions.current.delete(row.clientMessageId)) {
+        confirmed.add(row.clientMessageId);
+      }
+    }
+    if (!confirmed.size) return;
+    setAttempts((current) => current.filter((attempt) => !confirmed.has(attempt.clientMessageId)));
+    setState((current) => current.clientMessageId && confirmed.has(current.clientMessageId)
+      ? initialState : current);
+  }, [currentUserId, initialState]);
 
   useEffect(() => () => {
     for (const timeoutHandle of timeoutHandles.current) {
@@ -136,5 +156,5 @@ export function useMessageSend<T, S extends SendState<T>>({
     send(formData, true);
   }, [attempts, fixedFields, send, pending]);
 
-  return { attempts, formAction, pending, retry, state };
+  return { attempts, confirmMessages, formAction, pending, retry, state };
 }

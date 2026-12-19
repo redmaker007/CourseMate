@@ -9,10 +9,12 @@ export function useDirectMessageSync({
   conversationId,
   initialMessages,
   initialHasOlderMessages,
+  onMessages,
 }: {
   conversationId: string;
   initialMessages: DirectMessage[];
   initialHasOlderMessages: boolean;
+  onMessages?(messages: DirectMessage[]): void;
 }) {
   return useMessageSync({
     apiPath: `/api/messages/${encodeURIComponent(conversationId)}`,
@@ -22,5 +24,6 @@ export function useDirectMessageSync({
     initialHasOlderMessages,
     initialMessages,
     merge: mergeMessages,
+    onMessages,
   });
 }

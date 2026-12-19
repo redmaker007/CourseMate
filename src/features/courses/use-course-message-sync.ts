@@ -9,11 +9,13 @@ export function useCourseMessageSync({
   conversationId,
   initialMessages,
   initialHasOlderMessages,
+  onMessages,
 }: {
   courseId: string;
   conversationId: string;
   initialMessages: SyncedCourseMessage[];
   initialHasOlderMessages: boolean;
+  onMessages?(messages: SyncedCourseMessage[]): void;
 }) {
   return useMessageSync({
     apiPath: `/api/courses/${courseId}/messages`,
@@ -23,5 +25,6 @@ export function useCourseMessageSync({
     initialHasOlderMessages,
     initialMessages,
     merge: mergeMessages,
+    onMessages,
   });
 }
