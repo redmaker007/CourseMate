@@ -9,6 +9,7 @@ import { LatencyToggle } from "@/features/latency/components/latency-toggle";
 import { updateProfileAction } from "@/features/profile/actions";
 import { ProfileForm } from "@/features/profile/components/profile-form";
 import { getOwnProfile } from "@/features/profile/queries";
+import { serverEnv } from "@/lib/server-env";
 import { ThemeSelector } from "@/features/theme/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
