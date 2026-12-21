@@ -12,11 +12,11 @@ export async function GET(request: Request) {
     if (!member.onboardingComplete) {
       return Response.json({ status: "onboarding_required" }, { status: 403, headers });
     }
-    const query = readCourseSuggestionQuery(new URL(request.url).searchParams);
-    if (!query) return Response.json({ status: "invalid_request" }, { status: 400, headers });
+    const request_ = readCourseSuggestionQuery(new URL(request.url).searchParams);
+    if (!request_) return Response.json({ status: "invalid_request" }, { status: 400, headers });
 
-    const result = await getCourseSuggestions(await createClient(), member.schoolId, query);
-    return Response.json(result, { headers });
+    const result = await getCourseSuggestions(await createClient(), member.schoolId, request_.query, request_.term);
+    return Response.json(result, { status: result.status === "ok" ? 200 : 400, headers });
   } catch {
     return Response.json({ status: "temporarily_unavailable" }, { status: 503, headers });
   }

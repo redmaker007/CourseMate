@@ -25,13 +25,14 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
   let currentSchool: string;
   let currentTerm: string;
   let dashboardCount: number;
+  let nextTerm: string | null;
   let calls: { path: string; method: string; body: Record<string, unknown>; authorization: string | null }[];
 
   beforeEach(() => {
     onboarding = true; joined = true; archived = false; failure = null;
     courseSchool = "uw-madison"; courseTerm = "2026-fall"; calls = [];
     catalog = [course];
-    currentSchool = "uw-madison"; currentTerm = "2026-fall"; dashboardCount = 1;
+    currentSchool = "uw-madison"; currentTerm = "2026-fall"; dashboardCount = 1; nextTerm = null;
   });
 
   function api() {
@@ -52,12 +53,12 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
               if (name === "user") return json({ user: { id: userId, email, aud: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" } });
               if (name === "get_member_context") return json([{ user_id: userId, home_school_id: "uw-madison", enabled_school_id: "uw-madison", current_school_id: currentSchool, onboarding_complete: onboarding, reverification_required: false }]);
               if (failure === "network") return json({ message: "synthetic failure" }, 503);
-              if (name === "school_term_settings") return json([{ current_term: currentTerm }]);
+              if (name === "school_term_settings") return json([{ current_term: currentTerm, next_term: nextTerm }]);
               if (name === "get_dashboard_courses") {
                 if (!joined || url.searchParams.get("archived") !== `eq.${archived}`) return json([]);
                 const offset = Number(url.searchParams.get("offset") ?? 0);
                 const limit = Number(url.searchParams.get("limit") ?? 50);
-                return json(Array.from({ length: dashboardCount }, (_, index) => ({ course_id: courseId, school_id: currentSchool, code: `CS ${400 + index}`, title: "Programming III", term: courseTerm, conversation_id: conversationId, archived, member_count: 2 })).slice(offset, offset + limit));
+                return json(Array.from({ length: dashboardCount }, (_, index) => ({ course_id: courseId, school_id: currentSchool, code: `CS ${400 + index}`, title: "Programming III", term: courseTerm, conversation_id: conversationId, archived, member_count: 2, upcoming: !archived && courseTerm === nextTerm })).slice(offset, offset + limit));
               }
               if (name === "courses") {
                 const requestedSchool = url.searchParams.get("school_id");
@@ -161,10 +162,10 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     const response = await handler(request("courses/suggestions?q=CO"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(await response.json()).toEqual({ status: "ok", schoolId: "uw-madison", currentTerm: "2026-fall", stage: "subject",
+    expect(await response.json()).toEqual({ status: "ok", schoolId: "uw-madison", currentTerm: "2026-fall", nextTerm: null, term: "2026-fall", stage: "subject",
       suggestions: [{ code: "COMP SCI", matchKind: "subject_prefix" }],
     });
-    expect(await (await handler(request("courses/suggestions?q=cs53"))).json()).toEqual({ status: "ok", schoolId: "uw-madison", currentTerm: "2026-fall", stage: "course",
+    expect(await (await handler(request("courses/suggestions?q=cs53"))).json()).toEqual({ status: "ok", schoolId: "uw-madison", currentTerm: "2026-fall", nextTerm: null, term: "2026-fall", stage: "course",
       suggestions: [
         { id: courseId, code: "COMP SCI 537", title: "Introduction to Operating Systems", matchKind: "subject_alias" },
         { id: conversationId, code: "COMP SCI 538", title: "Programming III", matchKind: "subject_alias" },
@@ -218,6 +219,13 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     currentSchool = "uw-madison";
     currentTerm = "2027-spring";
     expect(await (await handler(request(path))).json()).toMatchObject({ currentTerm: "2027-spring", suggestions: [] });
+    // 开放下学期后可以搜它；不在开放学期的 term 返回 400，不悄悄换成当前学期。
+    currentTerm = "2026-fall"; nextTerm = "2027-spring"; courseTerm = "2027-spring";
+    expect(await (await handler(request(path + "&term=2027-spring"))).json()).toMatchObject({
+      nextTerm: "2027-spring", term: "2027-spring", suggestions: [{ code: "COMP SCI" }],
+    });
+    expect(await (await handler(request(path))).json()).toMatchObject({ term: "2026-fall", suggestions: [] });
+    expect((await handler(request(path + "&term=2099-fall"))).status).toBe(400);
     failure = "network";
     const failed = await handler(request(path));
     expect(failed.status).toBe(503);
@@ -417,6 +425,29 @@ describe("移动课程 HTTP 契约（真实 SDK，模拟网络）", () => {
     const response = await api()(request(path));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ status: "invalid_request" });
+  });
+
+  it("开放下学期后：可按 term 搜下学期、加入下学期的课，列表标出 upcoming", async () => {
+    nextTerm = "2027-spring"; courseTerm = "2027-spring"; joined = false;
+    const handler = api();
+    const search = await (await handler(request("courses/search?q=CS400&term=2027-spring"))).json();
+    expect(search).toMatchObject({ status: "ok", currentTerm: "2026-fall", nextTerm: "2027-spring", courses: [{ code: "CS 400", term: "2027-spring" }] });
+    const catalogRequest = calls.find(call => call.path.includes("/courses?"));
+    expect(new URL(`https://synthetic.example${catalogRequest!.path}`).searchParams.get("term")).toBe("eq.2027-spring");
+
+    expect(await (await handler(request(`courses/${courseId}`))).json()).toMatchObject({ course: { term: "2027-spring", archived: false, upcoming: true, canJoin: true } });
+    expect(await (await handler(request(`courses/${courseId}/join`, {}))).json()).toEqual({ status: "joined" });
+    expect(await (await handler(request("courses"))).json()).toMatchObject({ nextTerm: "2027-spring", courses: [{ term: "2027-spring", archived: false, upcoming: true }] });
+  });
+
+  it("没开放下学期时：按下学期搜是请求错误，下学期的课不能加入", async () => {
+    courseTerm = "2027-spring"; joined = false;
+    const handler = api();
+    const search = await handler(request("courses/search?q=CS400&term=2027-spring"));
+    expect(search.status).toBe(400);
+    expect(await search.json()).toEqual({ status: "invalid_request" });
+    expect((await handler(request(`courses/${courseId}/join`, {}))).status).toBe(404);
+    expect(await (await handler(request("courses/search?q=CS400"))).json()).toMatchObject({ nextTerm: null });
   });
 
   it("拒绝客户端指定用户和非空加课请求，错误方法返回 JSON 405", async () => {

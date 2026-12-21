@@ -20,6 +20,19 @@ export type CourseSearchResult = CourseCatalogEntry & {
   matchKind: CourseMatchKind;
 };
 
+/** 学校开放加入的学期：当前学期，以及管理员开放的下学期（可能没有）。见 ADR-0014。 */
+export type OpenTerms = { current: string; next: string | null };
+
+/** 学生要搜的学期：只能是开放学期之一，其他值（包括没传）一律按当前学期。 */
+export function resolveSearchTerm(terms: OpenTerms, requested?: string | null) {
+  return requested && terms.next && requested === terms.next ? terms.next : terms.current;
+}
+
+/** 课程属于开放学期（当前学期或管理员开放的下学期）才能加入、退出。 */
+export function isOpenTerm(terms: OpenTerms | null, term: string) {
+  return terms !== null && (term === terms.current || term === terms.next);
+}
+
 type SubjectSuggestion = {
   code: string;
   matchKind: "subject_exact" | "subject_alias" | "subject_prefix" | "subject_suggestion";
@@ -40,8 +53,8 @@ export const COURSE_CANDIDATE_LIMIT = 100;
 const SUGGESTION_LIMIT = 8;
 
 export interface CourseDataAdapter {
-  getCurrentTerm(schoolId: string): Promise<string | null>;
-  /** 当前学期的整份课表。只在直接匹配不到、需要做近似名称匹配时才读。 */
+  getOpenTerms(schoolId: string): Promise<OpenTerms | null>;
+  /** 所搜学期的整份课表。只在直接匹配不到、需要做近似名称匹配时才读。 */
   listCatalogCourses(scope: {
     schoolId: string;
     term: string;
@@ -266,12 +279,17 @@ function limitCourseSuggestions(matches: CourseSearchResult[]): CourseSuggestion
 
 export function createCourseService(data: CourseDataAdapter) {
   const service = {
-    async searchCourses(schoolId: string, query: string, { courseOnly = false } = {}) {
+    async searchCourses(
+      schoolId: string,
+      query: string,
+      { courseOnly = false, term: requestedTerm }: { courseOnly?: boolean; term?: string | null } = {},
+    ) {
       const normalizedQuery = query.trim();
       if (!normalizedQuery) return [];
 
-      const currentTerm = await data.getCurrentTerm(schoolId);
-      if (!currentTerm) return [];
+      const openTerms = await data.getOpenTerms(schoolId);
+      if (!openTerms) return [];
+      const term = resolveSearchTerm(openTerms, requestedTerm);
 
       const plan = planSearch(schoolId, normalizedQuery);
 
@@ -279,7 +297,7 @@ export function createCourseService(data: CourseDataAdapter) {
         const codePrefixes = [...new Set([plan.queryCode, ...plan.aliasCodes].filter(Boolean))];
         const candidates = await data.findCandidateCourses({
           schoolId,
-          term: currentTerm,
+          term,
           codePrefixes,
           titleTerms: courseOnly ? [] : [plan.queryTitle],
         });
@@ -297,21 +315,21 @@ export function createCourseService(data: CourseDataAdapter) {
 
           const codes = neighboringNumbers(number)
             .flatMap((neighbor) => subjects.map((subject) => subject + neighbor + suffix));
-          const matches = await data.findCoursesByCode({ schoolId, term: currentTerm, codes });
+          const matches = await data.findCoursesByCode({ schoolId, term, codes });
           if (matches.length || plan.aliasCodes.length || codeMatches.length) {
             return appendCodeSuggestions(codeMatches, codes, matches);
           }
 
           // 原课号未命中时仍可能是正确学科。先确认学科，再尝试拼写纠正。
           const subjectCourses = await data.findCandidateCourses({
-            schoolId, term: currentTerm, codePrefixes: [subject], titleTerms: [],
+            schoolId, term, codePrefixes: [subject], titleTerms: [],
           });
           if (subjectCourses.some(({ code }) => COURSE_CODE.exec(normalizeCode(code))?.[1] === subject)) {
             return [];
           }
 
           if (data.findCoursesForNumber) {
-            const sameNumber = await data.findCoursesForNumber({ schoolId, term: currentTerm, ending });
+            const sameNumber = await data.findCoursesForNumber({ schoolId, term, ending });
             const corrected = sameNumber.filter(({ code }) => {
               const candidate = COURSE_CODE.exec(normalizeCode(code));
               return candidate && candidate[2] + candidate[3] === ending && editDistance(subject, candidate[1]) === 1;
@@ -324,7 +342,7 @@ export function createCourseService(data: CourseDataAdapter) {
           if (direct.length) return direct;
           const titleWord = plan.queryTitle.match(/[a-z]+/)?.[0];
           const titleCandidates = await data.findCandidateCourses({
-            schoolId, term: currentTerm, codePrefixes: [],
+            schoolId, term, codePrefixes: [],
             titleTerms: titleWord ? [titleWord, ending.toLowerCase()] : [ending.toLowerCase()],
           });
           return rank(titleCandidates, plan, { allowSimilar: true });
@@ -334,30 +352,28 @@ export function createCourseService(data: CourseDataAdapter) {
       if (courseOnly) return [];
 
       // 直接匹配不到（多半是拼错了课名）时才读整份课表做近似匹配。
-      const courses = await data.listCatalogCourses({
-        schoolId,
-        term: currentTerm,
-      });
+      const courses = await data.listCatalogCourses({ schoolId, term });
       return rank(courses, plan, { allowSimilar: true });
     },
 
-    async suggestCourses(schoolId: string, query: string): Promise<CourseSuggestions> {
+    async suggestCourses(schoolId: string, query: string, requestedTerm?: string | null): Promise<CourseSuggestions> {
       const key = normalizeCode(query);
       const parsedCode = COURSE_CODE.exec(key);
-      const currentTerm = await data.getCurrentTerm(schoolId);
+      const openTerms = await data.getOpenTerms(schoolId);
       const courseSuggestions: CourseSuggestions = { stage: "course", suggestions: [] };
       const subjectSuggestions: CourseSuggestions = { stage: "subject", suggestions: [] };
-      if (!key || !currentTerm || !data.findCandidateCourses) return parsedCode ? courseSuggestions : subjectSuggestions;
+      if (!key || !openTerms || !data.findCandidateCourses) return parsedCode ? courseSuggestions : subjectSuggestions;
+      const term = resolveSearchTerm(openTerms, requestedTerm);
 
       if (parsedCode) {
-        const matches = await service.searchCourses(schoolId, query, { courseOnly: true });
+        const matches = await service.searchCourses(schoolId, query, { courseOnly: true, term });
         courseSuggestions.suggestions = limitCourseSuggestions(matches);
         // D2L 也可能是正式学科。直接课号和明确分隔的课号意图优先。
         if (matches.some(({ matchKind }) => matchKind !== "code_suggestion") ||
           (matches.length && (!parsedCode[3] || /\s+\d/.test(query)))) return courseSuggestions;
       }
 
-      const scope = { schoolId, term: currentTerm };
+      const scope = { schoolId, term };
       const aliases = parsedCode ? [] : expandSubjectAliases(schoolId, query);
       const courses: CourseCatalogEntry[] = [];
       const seenSubjects = new Set<string>();

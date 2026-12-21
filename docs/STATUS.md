@@ -1,5 +1,17 @@
 # 当前状态
 
+## 2026-12-06：加课可选「当前学期 + 下学期」（12-17 已并入最新 main，待合并、待应用、待发布）
+
+队友提出想在搜课、加课时选下学期（例如 SP28、FALL 27），选课时提前进群。用户选方案 B，见 [ADR-0014](adr/0014-next-term-enrollment.md)。分支 `feature/next-term-enrollment`。
+
+- **数据库**：迁移 `202612060001_next_term_enrollment.sql`。`school_term_settings.next_term` 可空、必须晚于当前学期；加入和退出 RLS 改为开放学期都可以；只有不在开放学期的课程群才归档；`get_dashboard_courses` 新增 `upcoming`；物化和保存单门课覆盖两个学期；新增 `admin_set_next_term`；切换当前学期时，下学期不晚于新当前学期就自动清空。
+- **网页**：搜课区开放下学期后多出「本学期 / 下学期」选择；大厅多一个「下学期课程」分组；管理后台每校多一个「开放下学期」表单。
+- **移动接口**：搜索可选 `term`，响应新增 `nextTerm`、`upcoming`，都是新增字段，已写进[移动课程交接](handoffs/mobile-courses-api.md)末节。**需要通知丹尼**。
+- **未改**：好友页和按邮箱找人的「共同课程」仍只算当前学期；按日期自动切学期、每学期自动拉课表另行决定。
+- **验证**：新增 `next-term-enrollment.test.ts`（完整迁移链，真实角色：开放、加入、退出、关闭归档、重新开放、切换学期、保存单门课、权限）；服务、移动接口、大厅页测试已补。本次 `npm test` 132 文件／960 项 → build → lint → typecheck 通过，test 和 lint 排除了 `.claude/worktrees/`。`database.ts` 是手工补的新列和函数，应用迁移后要从生产重新生成。**没有做浏览器实测**：本地 `.env.local` 连生产库，生产库还没有这条迁移。
+- **12-17 合并 main**：搜索联想（#94）、课程详情页与课友名单都改为按开放学期判断。联想接口（网页 `/api/courses/suggestions`、手机 `courses/suggestions`）新增可选 `term`，不在开放学期返回 400，响应多 `nextTerm` 与实际搜索的 `term`；网页选了下学期时联想和提交都带上该学期。课程详情（含 `scope=current`）对下学期课程视为可加入，响应多 `nextTerm` 与 `upcoming`。
+- **上线顺序**：先应用迁移，再发布前端。新前端会读 `next_term` 和 `upcoming`，所以不能先发前端；迁移先上线时旧前端照常可用。
+
 ## 2026-12-17：课程搜索联想与课号纠错（#94 已合并上线网站，TestFlight build 8 已提交）
 
 - **功能（Danny，#93）**：网页和 App 同一个输入框补全学科与课号（如 `CO` → COMP SCI → 537），课号打错一位给相邻建议（`cs547` → 537），学科拼错一个字母也会纠正。点选后先进课程详情页，不会自动加课。新增网页 `GET /api/courses/suggestions` 与手机 `GET /courses/suggestions`，详情接口可带 `scope=current`；无迁移，旧版 App 不受影响。

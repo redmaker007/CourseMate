@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MemberContext } from "@/features/auth/member-session";
 import type { Database } from "@/types/database";
 import { readMobilePagination } from "@/lib/mobile-pagination";
-import { createSupabaseCourseSearch, getCourseSuggestions, getSupabaseCurrentTerm } from "./supabase-course-search";
+import { createSupabaseCourseSearch, getCourseSuggestions, getSupabaseOpenTerms } from "./supabase-course-search";
+import { isOpenTerm } from "./course-service";
 import { getSupabaseCourseDetail } from "./supabase-course-detail";
 import { createSupabaseCourseOperations } from "./supabase-course-operations";
 import { isUuid } from "./course-identifiers";
@@ -27,9 +28,9 @@ export async function handleMobileCourseRequest(
   if (!member.onboardingComplete) return { status: "onboarding_required" } as const;
   const params = new URL(request.url).searchParams;
   if (path === "courses/suggestions") {
-    const query = readCourseSuggestionQuery(params);
-    if (!query) return { status: "invalid_request" } as const;
-    return getCourseSuggestions(supabase, member.currentSchoolId, query);
+    const suggestion = readCourseSuggestionQuery(params);
+    if (!suggestion) return { status: "invalid_request" } as const;
+    return getCourseSuggestions(supabase, member.currentSchoolId, suggestion.query, suggestion.term);
   }
   const operationMember = { userId: member.userId, schoolId: member.currentSchoolId, onboardingComplete: member.onboardingComplete };
   if (path !== "courses" && path !== "courses/search") {
@@ -67,28 +68,33 @@ export async function handleMobileCourseRequest(
         relationship: item.relationshipStatus, restriction: item.restrictionStatus, conversationId: item.conversationId,
       })) };
     }
-    const currentTerm = await getSupabaseCurrentTerm(supabase, member.currentSchoolId);
-    if (!currentTerm || course.term !== currentTerm) return { status: "not_available" } as const;
+    const openTerms = await getSupabaseOpenTerms(supabase, member.currentSchoolId);
+    if (!isOpenTerm(openTerms, course.term)) return { status: "not_available" } as const;
     const operations = createSupabaseCourseOperations(supabase, async () => operationMember);
     return action === "join" ? operations.joinCourse(courseId) : operations.leaveCourse(courseId);
   }
   const search = path === "courses/search";
-  const allowed = search ? ["q", "limit", "offset"] : ["scope", "limit", "offset"];
+  const allowed = search ? ["q", "term", "limit", "offset"] : ["scope", "limit", "offset"];
   if ([...params.keys()].some(key => !allowed.includes(key) || params.getAll(key).length !== 1)) return { status: "invalid_request" } as const;
   const page = readMobilePagination(params);
   const scope = params.get("scope") ?? "current";
   if (!page || !["current", "archived"].includes(scope)) return { status: "invalid_request" } as const;
   const query = params.get("q")?.trim() ?? "";
   if (search && (!query || Array.from(query).length > 120)) return { status: "invalid_request" } as const;
-  const currentTerm = await getSupabaseCurrentTerm(supabase, member.currentSchoolId);
+  const openTerms = await getSupabaseOpenTerms(supabase, member.currentSchoolId);
+  const currentTerm = openTerms?.current ?? null;
+  const nextTerm = openTerms?.next ?? null;
   if (search) {
-    const matches = await createSupabaseCourseSearch(supabase, currentTerm).searchCourses(member.currentSchoolId, query);
+    // term 只能是开放学期之一；不传按当前学期。传了别的学期按请求错误处理，不悄悄换成当前学期。
+    const requestedTerm = params.get("term");
+    if (requestedTerm !== null && !isOpenTerm(openTerms, requestedTerm)) return { status: "invalid_request" } as const;
+    const matches = await createSupabaseCourseSearch(supabase, openTerms).searchCourses(member.currentSchoolId, query, { term: requestedTerm });
     const courses = matches.slice(page.offset, page.offset + page.limit);
     const { data: memberships, error } = courses.length ? await supabase.from("course_members")
       .select("course_id").eq("user_id", member.userId).in("course_id", courses.map(course => course.id)) : { data: [], error: null };
     if (error) throw error;
     const joined = new Set((memberships ?? []).map(row => row.course_id));
-    return { status: "ok", schoolId: member.currentSchoolId, currentTerm,
+    return { status: "ok", schoolId: member.currentSchoolId, currentTerm, nextTerm,
       courses: courses.map(course => ({ ...course, joined: joined.has(course.id) })),
       page: { ...page, nextOffset: matches.length > page.offset + page.limit ? page.offset + page.limit : null },
     };
@@ -102,9 +108,11 @@ export async function handleMobileCourseRequest(
     status: "ok",
     schoolId: member.currentSchoolId,
     currentTerm,
+    nextTerm,
     courses: rows.slice(0, page.limit).map(row => ({
       id: row.course_id, schoolId: row.school_id, code: row.code, title: row.title, term: row.term,
       conversationId: row.conversation_id, archived: row.archived, memberCount: row.member_count,
+      upcoming: row.upcoming === true,
     })),
     page: { ...page, nextOffset: rows.length > page.limit ? page.offset + page.limit : null },
   };
