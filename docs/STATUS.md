@@ -1,6 +1,26 @@
 # 当前状态
 
-## 2026-12-06：加课可选「当前学期 + 下学期」（12-17 已并入最新 main，待合并、待应用、待发布）
+## 2026-12-21：交接（用户离美约三周，远程跟进）
+
+截至 12-21 生产状态：网站为 `main` `7a2dc11`（#88），迁移最新 `202612060001`，App 最新为 TestFlight build 8（课程搜索联想）。三所学校当前学期都是 `2026-fall`，**都没有开放下学期**。
+
+**待办，按优先级**：
+
+1. **#96（Danny，聊天同步 / 好友只读 / 举报去重，仍是草稿）**：12-17 审过无阻塞问题（网页 1019 项、App 47 项测试与 build / lint / typecheck 通过；迁移 `202612170001` 只改 `list_friends`、`create_behavior_report` 两个函数，与旧定义逐段比对没有丢掉权限检查；build 8 不读新增的 `readonly`）。上线步骤：Danny 转为 ready → 解决 `docs/STATUS.md` 冲突 → 用户本人备份 → dry run 确认只推这一条 → 应用迁移 → 合并 → 按[部署手册](runbooks/deploy.md)发布网站。迁移日期晚于 #88，顺序没有问题。
+2. **开放下学期**：何时、给哪所学校开放尚未决定。做法：`/admin` → 学校 → 「开放下学期」填 `2027-spring`，会同时物化该学期课程；用户随即能在搜课区看到「下学期」并加入。关闭时清空即可，下学期课程群会归档。**App 还没有选学期的界面**（接口已支持 `term`），只能在网页选。
+3. **未做的走查**：build 8 真机搜索、网页搜索联想、开放下学期后的加课流程，都还没有在生产实际点过。
+4. **Danny 提的漏搜反馈**：根因未确认，需要他补充反馈人的学校和时间（umich 计算机是 EECS，不是 COMP SCI）。
+
+**远程工作要点**：
+
+- 生产网站发布、数据库迁移见[部署手册](runbooks/deploy.md)；`supabase db push` 要带 `--remote`（CLI 3.x 不带默认连本地库），先 `--dry-run`。
+- 生产备份由用户本人在自己的终端执行（Claude 会话被禁止导出生产数据），`supabase db dump` 需要先开 Docker Desktop：
+  `npx supabase db dump --remote -f ..\coursemate-prod-schema-日期.sql`，数据加 `--data-only --use-copy`。12-21 备份在仓库外 `D:\Projects\self_Project\coursemate-prod-*-20261220.sql`（含用户数据，确认无误后自行处理）。
+- iOS：在 `apps/ios` 执行 `npx eas-cli build --platform ios --profile production --non-interactive --no-wait`，完成后 `npx eas-cli submit --platform ios --id <构建 id> --non-interactive`；需要 Expo 与 Apple 账号登录。
+- 换电脑工作：`npm ci`，复制 `.env.local`（不要进仓库或聊天），`npx vercel link`、`npx supabase link --project-ref xpmkpkplftgtfzecdwpd`。
+- 本机遗留：`feature/web-push` 上有一个旧 stash；远程分支 `feature/course-page-classmates` 可删。
+
+## 2026-12-06：加课可选「当前学期 + 下学期」（12-21 已上线，下学期尚未开放）
 
 队友提出想在搜课、加课时选下学期（例如 SP28、FALL 27），选课时提前进群。用户选方案 B，见 [ADR-0014](adr/0014-next-term-enrollment.md)。分支 `feature/next-term-enrollment`。
 
@@ -11,6 +31,7 @@
 - **验证**：新增 `next-term-enrollment.test.ts`（完整迁移链，真实角色：开放、加入、退出、关闭归档、重新开放、切换学期、保存单门课、权限）；服务、移动接口、大厅页测试已补。本次 `npm test` 132 文件／960 项 → build → lint → typecheck 通过，test 和 lint 排除了 `.claude/worktrees/`。`database.ts` 是手工补的新列和函数，应用迁移后要从生产重新生成。**没有做浏览器实测**：本地 `.env.local` 连生产库，生产库还没有这条迁移。
 - **12-17 合并 main**：搜索联想（#94）、课程详情页与课友名单都改为按开放学期判断。联想接口（网页 `/api/courses/suggestions`、手机 `courses/suggestions`）新增可选 `term`，不在开放学期返回 400，响应多 `nextTerm` 与实际搜索的 `term`；网页选了下学期时联想和提交都带上该学期。课程详情（含 `scope=current`）对下学期课程视为可加入，响应多 `nextTerm` 与 `upcoming`。
 - **上线顺序**：先应用迁移，再发布前端。新前端会读 `next_term` 和 `upcoming`，所以不能先发前端；迁移先上线时旧前端照常可用。
+- **12-21 上线**：用户本人先备份生产（结构 276 KB、数据 11.1 MB）。dry run 确认只推这一条后，`supabase db push --remote --yes` 应用到 `CourseMate-east`。只读核对：新函数 anon 都不能执行，管理函数仅 authenticated（函数内校验管理员），`term_rank`、`materialize_catalog_courses`、`sync_school_course_archives` 不对外开放；三校 `next_term` 均为空，行为与之前一致。随后合并 #88 为 `7a2dc11`，从干净 main 用 CLI 发布生产（cle1；未登录访问跳登录，手机联想接口未登录 401）。从生产重新生成类型并比对，`next_term`、`upcoming`、新管理函数与手写的 `database.ts` 一致，其余差异只是 CLI 3.x 的输出格式，未替换文件。**未在生产开放下学期，也未走查。**
 
 ## 2026-12-17：课程搜索联想与课号纠错（#94 已合并上线网站，TestFlight build 8 已提交）
 
@@ -21,7 +42,7 @@
   - 网页课程详情页显示课程简介（与 App 一致）。
 - **仍未覆盖**：学科纠错与「同号换学科」两条兜底查询是全表正则扫描，生产单次约 30–40ms，只在没有直接命中时各跑一次，暂不处理。未在生产或真机走查；Danny 列的原始漏搜反馈根因仍未确认。
 - **验证**：网页 `npm test` 136 文件／994 项 → build → lint → typecheck 通过；App 代码与 #93 相同，46 项测试、lint、typecheck 通过（12-17 在 #93 上运行）。
-- **上线**：#94 合并为 c7a7c7e，12-17 从干净 main 用 CLI 发布生产（cle1，`/api/mobile/v1/courses/suggestions` 未登录返回 401，网页 `/api/courses/suggestions` 未登录跳登录）。EAS production build 8 已提交 TestFlight，待 Apple 处理后真机走查。#93 待关闭。
+- **上线**：#94 合并为 c7a7c7e，12-17 从干净 main 用 CLI 发布生产（cle1，`/api/mobile/v1/courses/suggestions` 未登录返回 401，网页 `/api/courses/suggestions` 未登录跳登录）。EAS production build 8 已提交 TestFlight，待 Apple 处理后真机走查。#93 已随 #94 被 GitHub 标记为已合并。
 
 ## 2026-12-09：课程页加课友列表与课程简介，私聊显示共同课程（已上线网站，TestFlight build 7 已提交）
 
