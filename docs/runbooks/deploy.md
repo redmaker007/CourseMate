@@ -43,6 +43,22 @@ PR #24 引入尚未在生产核实的数据库迁移，因此仓库 `vercel.json
 
 现在唯一的发布方式：合并到 `main` → 确认所需迁移已在生产库应用 → 在干净、最新的 `main` 上 `npx vercel deploy --prod`。CLI 部署会带上本地分支名，在功能分支上执行同样会被拒。
 
+实际做法（12 月以来每次发布都这样，避免把本地未提交的文件带上去）：
+
+```powershell
+cd D:\Projects\self_Project
+git clone --branch main CourseMate cm-deploy
+cd cm-deploy
+git remote set-url origin https://github.com/redmaker007/CourseMate.git
+git pull --ff-only
+Copy-Item -Recurse ..\CourseMate\.vercel .
+npx vercel deploy --prod --yes
+```
+
+- 必须把 `origin` 改成 GitHub 地址：CLI 按 origin 判断来源分支，origin 是本地路径时检查读不到分支名（显示「未知」）而拒绝构建。
+- 发布后 `curl -sI https://course-mate-three.vercel.app/` 看 `X-Vercel-Id` 含 `cle1`，再删掉 `cm-deploy`。
+- 新电脑先 `npx vercel login` 和 `npx vercel link`（项目 `course-mate`），生成 `.vercel/`；该目录不进仓库。
+
 局限：检查写在提交里，只对包含它的提交生效；本检查合并之前的旧预览仍可被 Promote 上去。回滚（`vercel rollback` 或后台 Instant Rollback）不重新构建，不受影响；回滚后 Vercel 会暂停自动分配生产域名，下次用 `--prod` 发布即恢复。
 
 ## 旧部署 URL 会永远停在旧构建
