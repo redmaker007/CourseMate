@@ -17,8 +17,12 @@
 - 生产备份由用户本人在自己的终端执行（Claude 会话被禁止导出生产数据），`supabase db dump` 需要先开 Docker Desktop：
   `npx supabase db dump --remote -f ..\coursemate-prod-schema-日期.sql`，数据加 `--data-only --use-copy`。12-21 备份在仓库外 `D:\Projects\self_Project\coursemate-prod-*-20261220.sql`（含用户数据，确认无误后自行处理）。
 - iOS：在 `apps/ios` 执行 `npx eas-cli build --platform ios --profile production --non-interactive --no-wait`，完成后 `npx eas-cli submit --platform ios --id <构建 id> --non-interactive`；需要 Expo 与 Apple 账号登录。
-- 换电脑工作：`npm ci`，复制 `.env.local`（不要进仓库或聊天），`npx vercel link`、`npx supabase link --project-ref xpmkpkplftgtfzecdwpd`。
-- 本机遗留：`feature/web-push` 上有一个旧 stash；远程分支 `feature/course-page-classmates` 可删。
+- **不依赖原电脑**：12-21 核对，代码、文档、分支都在 GitHub；原电脑上没有未推送的提交或未提交的改动。`.vercel/`、`supabase/.temp/` 可以重新生成。唯一的旧 stash（`feature/web-push`，未审查）已存为远程分支 `archive/web-push-stash`。
+- **换电脑工作**：
+  1. `git clone` → `npm ci` → `npx vercel login` → `npx vercel link`（项目 `course-mate`）→ `npx supabase login` → `npx supabase link --project-ref xpmkpkplftgtfzecdwpd`。
+  2. 自己新建 `.env.local`，只需 `.env.example` 里的前四项：`NEXT_PUBLIC_SUPABASE_URL` 和 `NEXT_PUBLIC_SUPABASE_ANON_KEY` 从 Supabase 后台 API 设置复制（都是公开值）；`EMAIL_OTP_CONTEXT_SECRET` 本地填任意 32 位以上随机串；`NEXT_PUBLIC_SITE_URL=http://localhost:3000`。注意本地连的是生产库。
+  3. 发布网站、推迁移只需要以上登录，不需要原电脑；生产的环境变量都在 Vercel 上。
+- 远程分支 `feature/course-page-classmates` 可删。
 
 ## 2026-12-06：加课可选「当前学期 + 下学期」（12-21 已上线，下学期尚未开放）
 
